@@ -1,0 +1,86 @@
+/* Grundlegende Einstellungen für die ganze Seite */
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+    background-color: #121212;  /* Dunkler Hintergrund */
+    color: #f5f5f5;             /* Helle Schrift */
+    display: flex;
+    justify-content: center;      /* Zentriert alles (horizontal) */
+    padding: 20px;
+}
+
+/* Container für unsere Ansichten (Handy-Breite begrenzen) */
+.screen {
+    width: 100%;
+    max-width: 400px;   /* Sieht auch am PC aus wie eine Handy-App */
+    display: flex;
+    flex-direction: column;
+    gap: 20px;          /* Abstand zwischen den Elementen */
+    text-align: center;
+}
+
+h1 {
+    font-size: 2.5rem;
+    color: #e63946;   /* Blutrot für den Titel */
+    margin-top: 10px;
+}
+
+/* Die Karten-Boxen */
+.card {
+    background-color: #1e1e1e;
+    padding: 20px;
+    border-radius: 12px; /* Abgerundete Ecken */
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+}
+
+/* Eingabefelder */
+input {
+    padding: 12px;
+    border-radius: 8px;
+    border: 1px solid #333;
+    background-color: #2c2c2c;
+    color: white;
+    font-size: 1rem;
+    text-align: center;
+}
+
+/* Buttons */
+button {
+    padding: 14px;
+    border-radius: 8px;
+    border: none;
+    background-color: #e63946;
+    color: white;
+    font-size: 1rem;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+button:hover {
+    background-color: #c1121f; /* Etwas dunkler beim Drüberfahren */
+}
+
+/* Versteckt Bildschirme, die gerade nicht aktiv sind */
+.hidden {
+    display: none;
+}
+
+/* Ordnet Rollenname und Zahlenfeld nebeneinander an */
+.role-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.role-row input {
+    width: 70px;
+}
