@@ -1,11 +1,30 @@
 import { db } from "./firebase-config.js";
 import { showScreen, generateRoomCode, shuffleArray } from "./helpers.js";
+import { ROLES_REGISTRY } from "./roles/registry.js";
 
 let currentRoomCode = null;
 
 export function setupHost() {
     document.getElementById("btn-create-game").addEventListener("click", createRoom);
     document.getElementById("btn-start-game").addEventListener("click", startGame);
+    renderRoleSelector(); // Baut die Rollen-Auswahl automatisch aus registry.js!
+}
+
+// Erzeugt die Rollen-Eingabefelder dynamisch aus ROLES_REGISTRY
+function renderRoleSelector() {
+    const container = document.getElementById("role-selection-container");
+    container.innerHTML = "";
+
+    for (let roleName in ROLES_REGISTRY) {
+        const cfg = ROLES_REGISTRY[roleName];
+        const row = document.createElement("div");
+        row.className = "role-row";
+        row.innerHTML = `
+            <span>${cfg.icon} ${roleName}:</span>
+            <input type="number" class="role-count-input" data-role="${roleName}" value="${cfg.defaultCount}" min="0" max="${cfg.maxCount}">
+        `;
+        container.appendChild(row);
+    }
 }
 
 function createRoom() {
@@ -40,27 +59,23 @@ function listenForPlayers(roomCode) {
 }
 
 function startGame() {
-    const numWolves = parseInt(document.getElementById("role-werewolf").value);
-    const numSeer = parseInt(document.getElementById("role-seer").value);
-    const numWitch = parseInt(document.getElementById("role-witch").value);
-    const numJester = parseInt(document.getElementById("role-jester").value);
-    const numHunter = parseInt(document.getElementById("role-hunter").value);
+    // Liest alle Rollen-Zahlen automatisch aus den generierten Inputs aus!
+    let deck = new Array();
+    document.querySelectorAll(".role-count-input").forEach((input) => {
+        const roleName = input.getAttribute("data-role");
+        const count = parseInt(input.value) || 0;
+        for (let i = 0; i < count; i++) deck.push(roleName);
+    });
 
     db.ref(`rooms/${currentRoomCode}/players`).once("value").then((snapshot) => {
         const players = snapshot.val();
         if (!players) return alert("Keine Spieler im Raum!");
 
         const playerIds = Object.keys(players);
-        if (playerIds.length < numWolves + numSeer + numWitch + numJester + numHunter) {
+        if (playerIds.length < deck.length) {
             return alert("Zu wenig Spieler für die gewählten Sonderrollen!");
         }
 
-        let deck = new Array();
-        for (let i = 0; i < numWolves; i++) deck.push("Werwolf");
-        for (let i = 0; i < numSeer; i++) deck.push("Seherin");
-        for (let i = 0; i < numWitch; i++) deck.push("Hexe");
-        for (let i = 0; i < numJester; i++) deck.push("Narr");
-        for (let i = 0; i < numHunter; i++) deck.push("Jäger");
         while (deck.length < playerIds.length) deck.push("Dorfbewohner");
         deck = shuffleArray(deck);
 
@@ -81,10 +96,17 @@ function startGame() {
     });
 }
 
+// Baut die Nacht-Phasen dynamisch aus der Registry!
 function startNight(players) {
-    const phases = ["night_wolves"];
-    if (Object.values(players).some((p) => p.alive && p.role === "Seherin")) phases.push("night_seer");
-    if (Object.values(players).some((p) => p.alive && p.role === "Hexe")) phases.push("night_witch");
+    const phases = new Array();
+
+    for (let roleName in ROLES_REGISTRY) {
+        const phase = ROLES_REGISTRY[roleName].nightPhase;
+        const isAliveInGame = Object.values(players).some((p) => p.alive && p.role === roleName);
+        if (phase && isAliveInGame && !phases.includes(phase)) {
+            phases.push(phase);
+        }
+    }
     phases.push("day");
 
     db.ref(`rooms/${currentRoomCode}`).update({
@@ -101,15 +123,17 @@ function renderHostGame() {
     const content = document.getElementById("game-content");
     const title = document.getElementById("game-phase-title");
 
+    // Phasen-Titel aus der Registry + Standardphasen zusammensetzen
     const phaseLabels = {
-        "night_wolves": "🐺 Werwölfe erwachen",
-        "night_seer": "🔮 Seherin erwacht",
-        "night_witch": "🧪 Hexe erwacht",
-        "hunter_revenge": "🔫 Letzter Schuss des Jägers",
         "day": "☀️ Tag (Geheime Wahl)",
         "day_reveal": "⚖️ Wahlergebnis & Urteil",
+        "hunter_revenge": "🔫 Letzter Schuss des Jägers",
         "game_over": "🏆 Spielende"
     };
+    for (let roleName in ROLES_REGISTRY) {
+        const cfg = ROLES_REGISTRY[roleName];
+        if (cfg.nightPhase) phaseLabels[cfg.nightPhase] = cfg.phaseTitle;
+    }
 
     db.ref(`rooms/${currentRoomCode}`).on("value", (snapshot) => {
         const room = snapshot.val();
@@ -155,7 +179,7 @@ function renderHostGame() {
             }
             html += `<button id="btn-next-phase">Tag anbrechen lassen ☀️</button>`;
         } else if (room.status === "day") {
-            const deaths = room.lastNightDeaths || [];
+            const deaths = room.lastNightDeaths || new Array();
             html += deaths.length > 0
                 ? `<p style="color:#e63946; margin-bottom:10px;">💀 Heute Nacht gestorben: <strong>${deaths.join(", ")}</strong></p>`
                 : `<p style="color:#4ade80; margin-bottom:10px;">🎉 Niemand ist heute Nacht gestorben!</p>`;
@@ -195,7 +219,7 @@ function getGroupedVoteSummaryHTML(players, dayVotes) {
     const totalVotes = Object.keys(dayVotes).length;
 
     const votersByTarget = {};
-    livingIds.forEach((id) => { votersByTarget[id] = []; });
+    livingIds.forEach((id) => { votersByTarget[id] = new Array(); });
 
     for (let voterId in dayVotes) {
         const targetId = dayVotes[voterId];
@@ -245,7 +269,6 @@ function attachHostEvents(room) {
     const confirmHunterBtn = document.getElementById("btn-confirm-hunter");
     if (confirmHunterBtn) confirmHunterBtn.addEventListener("click", () => resolveHunterShot(room));
 
-
     const closeBtn = document.getElementById("btn-close-room");
     if (closeBtn) closeBtn.addEventListener("click", () => db.ref(`rooms/${currentRoomCode}`).remove().then(() => location.reload()));
 }
@@ -275,7 +298,6 @@ function goToNextPhase(room) {
         if (players[night.witchPoisonTarget].role === "Jäger") hunterDied = true;
     }
 
-    // Wenn der Jäger in der Nacht gestorben ist -> erst seinen Schuss auslösen!
     if (hunterDied) {
         db.ref(`rooms/${currentRoomCode}`).update({
             players: players,
@@ -301,7 +323,6 @@ function handleDayVote(room, lynchedId) {
     const players = { ...room.players };
     const currentDay = room.dayCount || 1;
 
-    // 1. Sonderregel Narr an Tag 1
     if (lynchedId && players[lynchedId]?.role === "Narr" && currentDay === 1) {
         players[lynchedId].alive = false;
         db.ref(`rooms/${currentRoomCode}`).update({
@@ -324,7 +345,6 @@ function handleDayVote(room, lynchedId) {
         }
     }
 
-    // 2. Sonderregel Jäger: Wurde er am Tag hingerichtet -> erst Schuss auslösen!
     if (hunterDied) {
         db.ref(`rooms/${currentRoomCode}`).update({
             players: players,
@@ -343,7 +363,6 @@ function handleDayVote(room, lynchedId) {
     }
 }
 
-// Wertet den letzten Schuss des Jägers aus und setzt das Spiel fort
 function resolveHunterShot(room) {
     const players = { ...room.players };
     const targetId = room.hunterTarget;
@@ -385,7 +404,6 @@ function resolveHunterShot(room) {
         }).then(() => startNight(players));
     }
 }
-
 
 function checkWinCondition(players) {
     const livingPlayers = Object.values(players).filter((p) => p.alive);
