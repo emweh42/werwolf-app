@@ -1,0 +1,27 @@
+import { db } from "../firebase-config.js";
+
+export function getHunterHTML(players, myPlayerId) {
+    let html = `
+        <p style="color:#f59e0b; font-weight:bold; font-size:1.2rem;">🔫 Du bist gestorben – aber du bist der Jäger!</p>
+        <p style="margin:10px 0;">Wähle sofort eine Person, die du mit in den Tod reißt:</p>
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:12px;">
+    `;
+
+    for (let id in players) {
+        if (players[id].alive && id !== myPlayerId) {
+            html += `<button class="hunter-shoot-btn" data-id="${id}" style="background-color:#d97706;">
+                🎯 ${players[id].name} erschießen
+            </button>`;
+        }
+    }
+    return html + `</div>`;
+}
+
+export function attachHunterEvents(roomCode) {
+    document.querySelectorAll(".hunter-shoot-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const targetId = btn.getAttribute("data-id");
+            db.ref(`rooms/${roomCode}`).update({ hunterTarget: targetId });
+        });
+    });
+}

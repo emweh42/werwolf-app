@@ -3,6 +3,7 @@ import { showScreen } from "./helpers.js";
 import { getWolfHTML, attachWolfEvents } from "./roles/werewolf.js";
 import { getSeerHTML, attachSeerEvents } from "./roles/seer.js";
 import { getWitchHTML, attachWitchEvents } from "./roles/witch.js";
+import { getHunterHTML, attachHunterEvents } from "./roles/hunter.js";
 
 let currentRoomCode = null;
 let myPlayerId = null;
@@ -83,7 +84,23 @@ function renderPlayerScreen(room) {
 
     let bodyHTML = getTopBarHTML(me, players);
 
-    // Tote Spieler sehen nur noch den Status + Tages-Ergebnisse
+    // Wenn die Jäger-Rache aktiv ist
+    if (room.status === "hunter_revenge") {
+        title.textContent = "🔫 Letzter Schuss!";
+        if (me.role === "Jäger" && !me.alive) {
+            bodyHTML += getHunterHTML(players, myPlayerId);
+            content.innerHTML = bodyHTML;
+            attachCommonEvents(room);
+            attachHunterEvents(currentRoomCode);
+        } else {
+            bodyHTML += `<h2 style="margin:20px 0;">😱 Der Jäger zielt...</h2><p style="color:#aaa;">Der Jäger ist gestorben und wählt sein letztes Opfer!</p>`;
+            content.innerHTML = bodyHTML;
+            attachCommonEvents(room);
+        }
+        return;
+    }
+
+    // Normale Ansicht für bereits ausgeschiedene Spieler
     if (!me.alive && room.status !== "game_over") {
         title.textContent = "💀 Ausgeschieden";
         bodyHTML += `<p style="color:#aaa;">Du bist ausgeschieden. Bitte verrate niemandem etwas!</p>`;
@@ -92,6 +109,7 @@ function renderPlayerScreen(room) {
         attachCommonEvents(room);
         return;
     }
+
 
     if (room.status === "night_wolves") {
         title.textContent = "🌙 Nacht";

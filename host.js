@@ -44,24 +44,25 @@ function startGame() {
     const numSeer = parseInt(document.getElementById("role-seer").value);
     const numWitch = parseInt(document.getElementById("role-witch").value);
     const numJester = parseInt(document.getElementById("role-jester").value);
+    const numHunter = parseInt(document.getElementById("role-hunter").value);
 
     db.ref(`rooms/${currentRoomCode}/players`).once("value").then((snapshot) => {
         const players = snapshot.val();
         if (!players) return alert("Keine Spieler im Raum!");
 
         const playerIds = Object.keys(players);
-        if (playerIds.length < numWolves + numSeer + numWitch + numJester) {
+        if (playerIds.length < numWolves + numSeer + numWitch + numJester + numHunter) {
             return alert("Zu wenig Spieler für die gewählten Sonderrollen!");
         }
 
-        let deck = [];
+        let deck = new Array();
         for (let i = 0; i < numWolves; i++) deck.push("Werwolf");
         for (let i = 0; i < numSeer; i++) deck.push("Seherin");
         for (let i = 0; i < numWitch; i++) deck.push("Hexe");
         for (let i = 0; i < numJester; i++) deck.push("Narr");
+        for (let i = 0; i < numHunter; i++) deck.push("Jäger");
         while (deck.length < playerIds.length) deck.push("Dorfbewohner");
         deck = shuffleArray(deck);
-
 
         const updatedPlayers = {};
         playerIds.forEach((id, idx) => {
@@ -104,6 +105,7 @@ function renderHostGame() {
         "night_wolves": "🐺 Werwölfe erwachen",
         "night_seer": "🔮 Seherin erwacht",
         "night_witch": "🧪 Hexe erwacht",
+        "hunter_revenge": "🔫 Letzter Schuss des Jägers",
         "day": "☀️ Tag (Geheime Wahl)",
         "day_reveal": "⚖️ Wahlergebnis & Urteil",
         "game_over": "🏆 Spielende"
@@ -170,6 +172,14 @@ function renderHostGame() {
             }
             html += `<button id="btn-revote" style="background-color:#d97706; margin-top:12px;">🔄 Gleichstand: Neu abstimmen</button>`;
             html += `<button id="btn-skip-lynch" style="background-color:#444; margin-top:8px;">🕊️ Niemanden hinrichten -> Nächste Nacht</button>`;
+        } else if (room.status === "hunter_revenge") {
+            const targetId = room.hunterTarget;
+            if (targetId && currentPlayers[targetId]) {
+                html += `<p style="color:#f59e0b; margin-bottom:12px;">🎯 Der Jäger schießt auf: <strong>${currentPlayers[targetId].name}</strong>!</p>`;
+                html += `<button id="btn-confirm-hunter" style="background-color:#d97706;">💥 Schuss ausführen & Weiter</button>`;
+            } else {
+                html += `<p style="color:#aaa; margin-bottom:12px;">⏳ Der Jäger ist gestorben und wählt sein letztes Opfer...</p>`;
+            }
         } else if (room.status === "game_over") {
             html += `<h2 style="color:#4ade80; margin:15px 0;">${room.winnerMessage}</h2>`;
             html += `<button id="btn-close-room" style="background-color:#444; margin-top:10px;">🗑️ Raum schließen & Neu starten</button>`;
@@ -232,6 +242,10 @@ function attachHostEvents(room) {
     const skipBtn = document.getElementById("btn-skip-lynch");
     if (skipBtn) skipBtn.addEventListener("click", () => handleDayVote(room, null));
 
+    const confirmHunterBtn = document.getElementById("btn-confirm-hunter");
+    if (confirmHunterBtn) confirmHunterBtn.addEventListener("click", () => resolveHunterShot(room));
+
+
     const closeBtn = document.getElementById("btn-close-room");
     if (closeBtn) closeBtn.addEventListener("click", () => db.ref(`rooms/${currentRoomCode}`).remove().then(() => location.reload()));
 }
@@ -248,14 +262,29 @@ function goToNextPhase(room) {
     const players = { ...room.players };
     const night = room.nightData || {};
     const deadNames = new Array();
+    let hunterDied = false;
 
     if (night.finalWolfTarget && !night.witchSaved && players[night.finalWolfTarget]?.alive) {
         players[night.finalWolfTarget].alive = false;
         deadNames.push(players[night.finalWolfTarget].name);
+        if (players[night.finalWolfTarget].role === "Jäger") hunterDied = true;
     }
     if (night.witchPoisonTarget && players[night.witchPoisonTarget]?.alive) {
         players[night.witchPoisonTarget].alive = false;
         deadNames.push(players[night.witchPoisonTarget].name);
+        if (players[night.witchPoisonTarget].role === "Jäger") hunterDied = true;
+    }
+
+    // Wenn der Jäger in der Nacht gestorben ist -> erst seinen Schuss auslösen!
+    if (hunterDied) {
+        db.ref(`rooms/${currentRoomCode}`).update({
+            players: players,
+            lastNightDeaths: deadNames,
+            hunterTarget: null,
+            nextAfterHunter: "day",
+            status: "hunter_revenge"
+        });
+        return;
     }
 
     const winMessage = checkWinCondition(players);
@@ -272,7 +301,7 @@ function handleDayVote(room, lynchedId) {
     const players = { ...room.players };
     const currentDay = room.dayCount || 1;
 
-    // 1. Sonderregel Narr: Wird er an Tag 1 hingerichtet, gewinnt er sofort alleine!
+    // 1. Sonderregel Narr an Tag 1
     if (lynchedId && players[lynchedId]?.role === "Narr" && currentDay === 1) {
         players[lynchedId].alive = false;
         db.ref(`rooms/${currentRoomCode}`).update({
@@ -280,39 +309,83 @@ function handleDayVote(room, lynchedId) {
             status: "game_over",
             winnerMessage: `🤡 ${players[lynchedId].name} (Narr) wurde an Tag 1 hingerichtet und gewinnt alleine!`
         });
-        return; // Spiel endet hier sofort!
+        return;
     }
 
-    // Normaler Ablauf: Gewählten Spieler hinrichten
+    let hunterDied = false;
     if (lynchedId && players[lynchedId]) {
         players[lynchedId].alive = false;
+        if (players[lynchedId].role === "Jäger") hunterDied = true;
     }
 
-    // 2. Falls Tag 1 vorbei ist und der Narr NICHT gewählt wurde -> wird er zum Dorfbewohner
     if (currentDay === 1) {
         for (let id in players) {
-            if (players[id].role === "Narr") {
-                players[id].role = "Dorfbewohner";
-            }
+            if (players[id].role === "Narr") players[id].role = "Dorfbewohner";
         }
     }
 
-    // Normale Sieg-Prüfung (Dorf vs. Werwölfe)
+    // 2. Sonderregel Jäger: Wurde er am Tag hingerichtet -> erst Schuss auslösen!
+    if (hunterDied) {
+        db.ref(`rooms/${currentRoomCode}`).update({
+            players: players,
+            hunterTarget: null,
+            nextAfterHunter: "next_night",
+            status: "hunter_revenge"
+        });
+        return;
+    }
+
+    const winMessage = checkWinCondition(players);
+    if (winMessage) {
+        db.ref(`rooms/${currentRoomCode}`).update({ players: players, status: "game_over", winnerMessage: winMessage });
+    } else {
+        db.ref(`rooms/${currentRoomCode}`).update({ players: players, dayCount: currentDay + 1 }).then(() => startNight(players));
+    }
+}
+
+// Wertet den letzten Schuss des Jägers aus und setzt das Spiel fort
+function resolveHunterShot(room) {
+    const players = { ...room.players };
+    const targetId = room.hunterTarget;
+    const deadNames = room.lastNightDeaths ? [...room.lastNightDeaths] : new Array();
+
+    if (targetId && players[targetId]?.alive) {
+        players[targetId].alive = false;
+        if (room.nextAfterHunter === "day") {
+            deadNames.push(`${players[targetId].name} (vom Jäger erschossen)`);
+        }
+    }
+
     const winMessage = checkWinCondition(players);
     if (winMessage) {
         db.ref(`rooms/${currentRoomCode}`).update({
             players: players,
+            lastNightDeaths: deadNames,
+            hunterTarget: null,
             status: "game_over",
             winnerMessage: winMessage
         });
-    } else {
-        // Nächste Nacht starten & Tageszähler um 1 erhöhen
+        return;
+    }
+
+    if (room.nextAfterHunter === "day") {
         db.ref(`rooms/${currentRoomCode}`).update({
             players: players,
+            lastNightDeaths: deadNames,
+            dayVotes: null,
+            hunterTarget: null,
+            status: "day"
+        });
+    } else {
+        const currentDay = room.dayCount || 1;
+        db.ref(`rooms/${currentRoomCode}`).update({
+            players: players,
+            hunterTarget: null,
             dayCount: currentDay + 1
         }).then(() => startNight(players));
     }
 }
+
 
 function checkWinCondition(players) {
     const livingPlayers = Object.values(players).filter((p) => p.alive);
