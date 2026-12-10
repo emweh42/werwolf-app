@@ -22,3 +22,19 @@ export function shuffleArray(array) {
     }
     return array;
 }
+
+// Speichert die aktuelle Sitzung im Browser-Tab
+export function saveSession(data) {
+    sessionStorage.setItem("werwolf_session", JSON.stringify(data));
+}
+
+// Liest eine gespeicherte Sitzung aus (oder gibt null zurück)
+export function loadSession() {
+    const raw = sessionStorage.getItem("werwolf_session");
+    return raw ? JSON.parse(raw) : null;
+}
+
+// Löscht die Sitzung (z. B. beim Verlassen des Raums)
+export function clearSession() {
+    sessionStorage.removeItem("werwolf_session");
+}

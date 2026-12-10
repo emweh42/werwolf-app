@@ -1,14 +1,56 @@
 import { db } from "./firebase-config.js";
-import { showScreen, generateRoomCode, shuffleArray } from "./helpers.js";
+import { showScreen, generateRoomCode, shuffleArray, saveSession, clearSession } from "./helpers.js";
 import { ROLES_REGISTRY } from "./roles/registry.js";
 
 let currentRoomCode = null;
+const hostTabToken = Math.random().toString(36).substring(2);
 
 export function setupHost() {
     document.getElementById("btn-create-game").addEventListener("click", createRoom);
     document.getElementById("btn-start-game").addEventListener("click", startGame);
     renderRoleSelector();
 }
+
+export function reconnectHost(roomCode) {
+    db.ref("rooms/" + roomCode).once("value").then((snapshot) => {
+        const room = snapshot.val();
+        if (!room) {
+            clearSession();
+            return;
+        }
+        currentRoomCode = roomCode;
+        setupHostPresence(roomCode);
+        if (room.status === "lobby") {
+            document.getElementById("display-room-code").textContent = roomCode;
+            showScreen("host-lobby-screen");
+            listenForPlayers(roomCode);
+        } else {
+            showScreen("game-screen");
+            renderHostGame();
+        }
+    });
+}
+
+export function setupHostPresence(roomCode) {
+    const roomRef = db.ref(`rooms/${roomCode}`);
+
+    db.ref(".info/connected").on("value", (snap) => {
+        if (snap.val() === true) {
+            roomRef.onDisconnect().update({ hostOnline: false });
+            roomRef.update({ hostOnline: true, hostTabToken: hostTabToken });
+        }
+    });
+
+    // Verhindert doppelte Host-Tabs
+    roomRef.child("hostTabToken").on("value", (snap) => {
+        if (snap.val() && snap.val() !== hostTabToken) {
+            alert("Du hast die Spielleiter-Ansicht in einem anderen Tab geöffnet. Dieser Tab wird getrennt.");
+            clearSession();
+            location.reload();
+        }
+    });
+}
+
 
 function renderRoleSelector() {
     const container = document.getElementById("role-selection-container");
@@ -29,8 +71,10 @@ function createRoom() {
     const roomCode = generateRoomCode();
     db.ref("rooms/" + roomCode).once("value").then((snapshot) => {
         if (snapshot.exists()) return createRoom();
-        db.ref("rooms/" + roomCode).set({ status: "lobby", createdAt: Date.now() }).then(() => {
+        db.ref("rooms/" + roomCode).set({ status: "lobby", createdAt: Date.now(), hostOnline: true }).then(() => {
             currentRoomCode = roomCode;
+            saveSession({ role: "host", roomCode: roomCode });
+            setupHostPresence(roomCode);
             document.getElementById("display-room-code").textContent = roomCode;
             showScreen("host-lobby-screen");
             listenForPlayers(roomCode);
@@ -102,6 +146,41 @@ function startNight(players) {
     renderHostGame();
 }
 
+function attachDisconnectEvents(room) {
+    document.querySelectorAll(".dc-claim-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const id = btn.getAttribute("data-id");
+            db.ref(`rooms/${currentRoomCode}/players/${id}`).update({ claimable: true });
+        });
+    });
+
+    document.querySelectorAll(".dc-kill-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const id = btn.getAttribute("data-id");
+            const updatedPlayers = { ...room.players };
+            updatedPlayers[id].alive = false;
+            updatedPlayers[id].online = true;
+
+            const winMessage = checkWinCondition(updatedPlayers);
+            if (winMessage) {
+                db.ref(`rooms/${currentRoomCode}`).update({ players: updatedPlayers, status: "game_over", winnerMessage: winMessage });
+            } else {
+                db.ref(`rooms/${currentRoomCode}/players`).set(updatedPlayers);
+            }
+        });
+    });
+
+    document.querySelectorAll(".dc-abort-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            if (!confirm("Willst du das laufende Spiel wirklich für alle beenden?")) return;
+            db.ref(`rooms/${currentRoomCode}`).remove().then(() => {
+                clearSession();
+                location.reload();
+            });
+        });
+    });
+}
+
 function renderHostGame() {
     const content = document.getElementById("game-content");
     const title = document.getElementById("game-phase-title");
@@ -123,13 +202,40 @@ function renderHostGame() {
         const currentPlayers = room.players;
         title.textContent = phaseLabels[room.status] || room.status;
 
-        let html = "<h3>👑 Erzähler-Übersicht</h3><ul style='list-style:none; text-align:left; margin:10px 0;'>";
+        // Prüfen, ob ein lebender Spieler die Verbindung verloren hat
+        let disconnectHTML = "";
         for (let id in currentPlayers) {
-            html += `<li>${currentPlayers[id].alive ? "❤️" : "💀"} <strong>${currentPlayers[id].name}:</strong> ${currentPlayers[id].role}</li>`;
+            const p = currentPlayers[id];
+            if (p.alive && p.online === false) {
+                disconnectHTML += `
+                    <div style="background:#7f1d1d; border:2px solid #ef4444; padding:12px; border-radius:8px; margin-bottom:15px;">
+                        <p style="font-weight:bold; margin-bottom:8px;">⚠️ Verbindung zu ${p.name} abgebrochen!</p>
+                        ${p.claimable
+                            ? `<p style="color:#fde047; font-size:0.9rem; margin-bottom:8px;">🔓 Platz ist freigegeben – warte auf Wiedereinstieg...</p>`
+                            : `<button class="dc-claim-btn" data-id="${id}" style="background:#d97706; margin-bottom:6px; width:100%;">🔓 Platz zum Übernehmen freigeben</button>`
+                        }
+                        <button class="dc-kill-btn" data-id="${id}" style="background:#b91c1c; margin-bottom:6px; width:100%;">💀 ${p.name} eliminieren & weiterspielen</button>
+                        <button class="dc-abort-btn" style="background:#333; width:100%;">🛑 Ganzes Spiel beenden</button>
+                    </div>
+                `;
+            }
+        }
+
+        let html = disconnectHTML + "<h3>👑 Erzähler-Übersicht</h3><ul style='list-style:none; text-align:left; margin:10px 0;'>";
+        for (let id in currentPlayers) {
+            const p = currentPlayers[id];
+            const statusIcon = !p.alive ? "💀" : (p.online === false ? "🔌" : "❤️");
+            html += `<li>${statusIcon} <strong>${p.name}:</strong> ${p.role}</li>`;
         }
         html += "</ul><hr style='border-color:#333; margin:15px 0;'>";
 
-        // Dynamisches Nachladen der aktiven Rollen-Ansicht!
+        // Wenn jemand getrennt ist -> Spiel pausieren und NUR das Warnbanner + Übersicht zeigen!
+        if (disconnectHTML !== "") {
+            content.innerHTML = html + `<p style="color:#aaa;">⏸️ Spiel pausiert, bis das Verbindungsproblem gelöst ist.</p>`;
+            attachDisconnectEvents(room);
+            return;
+        }
+
         if (room.status === "night_wolves") {
             const mod = await import("./roles/werewolf.js");
             html += mod.getHostWolfHTML(currentPlayers, room.nightData);

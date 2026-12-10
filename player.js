@@ -1,15 +1,64 @@
 import { db } from "./firebase-config.js";
-import { showScreen } from "./helpers.js";
+import { showScreen, saveSession, clearSession } from "./helpers.js";
 import { ROLES_REGISTRY } from "./roles/registry.js";
+import { reconnectHost, setupHostPresence } from "./host.js";
 
 let currentRoomCode = null;
 let myPlayerId = null;
 let isRoleVisible = false;
 let isPlayerListVisible = false;
 
+const myTabToken = Math.random().toString(36).substring(2); // Einmalige ID nur für diesen einen Tab
+
 export function setupPlayer() {
     document.getElementById("btn-join-game").addEventListener("click", joinRoom);
 }
+
+export function reconnectPlayer(roomCode, playerId) {
+    db.ref(`rooms/${roomCode}`).once("value").then((snapshot) => {
+        const room = snapshot.val();
+        if (!room || !room.players || !room.players[playerId]) {
+            clearSession();
+            return;
+        }
+        currentRoomCode = roomCode;
+        myPlayerId = playerId;
+        setupPresence(roomCode, myPlayerId);
+
+        if (room.status === "lobby") {
+            document.getElementById("display-player-name").textContent = room.players[playerId].name;
+            document.getElementById("player-room-code").textContent = roomCode;
+            showScreen("player-lobby-screen");
+            listenToRoom(roomCode);
+        } else {
+            showScreen("game-screen");
+            renderPlayerScreen(room);
+            listenToRoom(roomCode);
+        }
+    });
+}
+
+// Überwacht die Live-Verbindung des Spielers mit Firebase
+function setupPresence(roomCode, playerId) {
+    const playerRef = db.ref(`rooms/${roomCode}/players/${playerId}`);
+
+    db.ref(".info/connected").on("value", (snap) => {
+        if (snap.val() === true) {
+            playerRef.onDisconnect().update({ online: false });
+            playerRef.update({ online: true, claimable: false, activeTab: myTabToken });
+        }
+    });
+
+    // Wenn ein zweiter Tab desselben Spielers geöffnet wird -> alten Tab freundlich sperren!
+    playerRef.child("activeTab").on("value", (snap) => {
+        if (snap.val() && snap.val() !== myTabToken) {
+            alert("Du hast dieses Spiel in einem anderen Tab geöffnet. Dieser Tab wird getrennt.");
+            clearSession();
+            location.reload();
+        }
+    });
+}
+
 
 function joinRoom() {
     const playerName = document.getElementById("input-player-name").value.trim();
@@ -20,13 +69,56 @@ function joinRoom() {
     }
 
     db.ref("rooms/" + roomCode).once("value").then((snapshot) => {
-        if (!snapshot.exists()) return alert("Diesen Raum-Code gibt es nicht!");
+        const room = snapshot.val();
+        if (!room) return alert("Diesen Raum-Code gibt es nicht!");
 
+        // Ist der Host gerade getrennt? Dann Wiedereinstieg als Host anbieten!
+        if (room.hostOnline === false) {
+            if (confirm("Der Spielleiter hat die Verbindung verloren. Möchtest du als Spielleiter (Host) wieder einsteigen?")) {
+                saveSession({ role: "host", roomCode: roomCode });
+                reconnectHost(roomCode);
+                return;
+            }
+        }
+
+        // Prüfen, ob das Spiel schon läuft
+        if (room.status !== "lobby") {
+            const players = room.players || {};
+            // Gibt es einen Platz, den der Host zum Übernehmen freigegeben hat?
+            const claimableEntry = Object.entries(players).find(([_, p]) => p.claimable === true);
+
+            if (!claimableEntry) {
+                return alert("Dieses Spiel läuft bereits und ist voll!");
+            }
+
+            // Freigegebenen Platz übernehmen!
+            const [claimedId, claimedPlayer] = claimableEntry;
+            if (!confirm(`Möchtest du den freien Platz von "${claimedPlayer.name}" übernehmen?`)) return;
+
+            myPlayerId = claimedId;
+            currentRoomCode = roomCode;
+            saveSession({ role: "player", roomCode: roomCode, playerId: myPlayerId });
+            setupPresence(roomCode, myPlayerId);
+
+            db.ref(`rooms/${roomCode}/players/${myPlayerId}`).update({
+                name: playerName, // Behält Rolle & Status, aktualisiert aber auf Wunsch den Namen
+                online: true,
+                claimable: false
+            }).then(() => {
+                showScreen("game-screen");
+                listenToRoom(roomCode);
+            });
+            return;
+        }
+
+        // Normaler Beitritt in der Lobby
         const newPlayerRef = db.ref(`rooms/${roomCode}/players`).push();
         myPlayerId = newPlayerRef.key;
         currentRoomCode = roomCode;
+        saveSession({ role: "player", roomCode: roomCode, playerId: myPlayerId });
+        setupPresence(roomCode, myPlayerId);
 
-        newPlayerRef.set({ name: playerName, alive: true }).then(() => {
+        newPlayerRef.set({ name: playerName, alive: true, online: true }).then(() => {
             document.getElementById("display-player-name").textContent = playerName;
             document.getElementById("player-room-code").textContent = roomCode;
             showScreen("player-lobby-screen");
@@ -76,6 +168,15 @@ async function renderPlayerScreen(room) {
     const me = players[myPlayerId];
 
     let bodyHTML = getTopBarHTML(me, players);
+
+    if (room.hostOnline === false && room.status !== "game_over") {
+        bodyHTML += `
+            <div style="background:#78350f; border:2px solid #f59e0b; padding:10px; border-radius:8px; margin-bottom:12px;">
+                <p style="font-weight:bold; color:#fde047;">⚠️ Verbindung zum Spielleiter unterbrochen</p>
+                <p style="font-size:0.85rem;">Bitte warten, bis der Spielleiter wieder da ist...</p>
+            </div>
+        `;
+    }
 
     // 1. Jäger-Rache (Sonderunterbrechung)
     if (room.status === "hunter_revenge") {
