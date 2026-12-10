@@ -43,13 +43,14 @@ function startGame() {
     const numWolves = parseInt(document.getElementById("role-werewolf").value);
     const numSeer = parseInt(document.getElementById("role-seer").value);
     const numWitch = parseInt(document.getElementById("role-witch").value);
+    const numJester = parseInt(document.getElementById("role-jester").value);
 
     db.ref(`rooms/${currentRoomCode}/players`).once("value").then((snapshot) => {
         const players = snapshot.val();
         if (!players) return alert("Keine Spieler im Raum!");
 
         const playerIds = Object.keys(players);
-        if (playerIds.length < numWolves + numSeer + numWitch) {
+        if (playerIds.length < numWolves + numSeer + numWitch + numJester) {
             return alert("Zu wenig Spieler für die gewählten Sonderrollen!");
         }
 
@@ -57,8 +58,10 @@ function startGame() {
         for (let i = 0; i < numWolves; i++) deck.push("Werwolf");
         for (let i = 0; i < numSeer; i++) deck.push("Seherin");
         for (let i = 0; i < numWitch; i++) deck.push("Hexe");
+        for (let i = 0; i < numJester; i++) deck.push("Narr");
         while (deck.length < playerIds.length) deck.push("Dorfbewohner");
         deck = shuffleArray(deck);
+
 
         const updatedPlayers = {};
         playerIds.forEach((id, idx) => {
@@ -70,7 +73,10 @@ function startGame() {
             }
         });
 
-        db.ref(`rooms/${currentRoomCode}/players`).set(updatedPlayers).then(() => startNight(updatedPlayers));
+        db.ref(`rooms/${currentRoomCode}`).update({
+            players: updatedPlayers,
+            dayCount: 1
+        }).then(() => startNight(updatedPlayers));
     });
 }
 
@@ -264,13 +270,47 @@ function goToNextPhase(room) {
 
 function handleDayVote(room, lynchedId) {
     const players = { ...room.players };
-    if (lynchedId && players[lynchedId]) players[lynchedId].alive = false;
+    const currentDay = room.dayCount || 1;
 
+    // 1. Sonderregel Narr: Wird er an Tag 1 hingerichtet, gewinnt er sofort alleine!
+    if (lynchedId && players[lynchedId]?.role === "Narr" && currentDay === 1) {
+        players[lynchedId].alive = false;
+        db.ref(`rooms/${currentRoomCode}`).update({
+            players: players,
+            status: "game_over",
+            winnerMessage: `🤡 ${players[lynchedId].name} (Narr) wurde an Tag 1 hingerichtet und gewinnt alleine!`
+        });
+        return; // Spiel endet hier sofort!
+    }
+
+    // Normaler Ablauf: Gewählten Spieler hinrichten
+    if (lynchedId && players[lynchedId]) {
+        players[lynchedId].alive = false;
+    }
+
+    // 2. Falls Tag 1 vorbei ist und der Narr NICHT gewählt wurde -> wird er zum Dorfbewohner
+    if (currentDay === 1) {
+        for (let id in players) {
+            if (players[id].role === "Narr") {
+                players[id].role = "Dorfbewohner";
+            }
+        }
+    }
+
+    // Normale Sieg-Prüfung (Dorf vs. Werwölfe)
     const winMessage = checkWinCondition(players);
     if (winMessage) {
-        db.ref(`rooms/${currentRoomCode}`).update({ players: players, status: "game_over", winnerMessage: winMessage });
+        db.ref(`rooms/${currentRoomCode}`).update({
+            players: players,
+            status: "game_over",
+            winnerMessage: winMessage
+        });
     } else {
-        db.ref(`rooms/${currentRoomCode}/players`).set(players).then(() => startNight(players));
+        // Nächste Nacht starten & Tageszähler um 1 erhöhen
+        db.ref(`rooms/${currentRoomCode}`).update({
+            players: players,
+            dayCount: currentDay + 1
+        }).then(() => startNight(players));
     }
 }
 
