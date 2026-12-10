@@ -63,3 +63,15 @@ export function attachWitchEvents(roomCode, myPlayerId) {
         });
     }
 }
+
+export function getHostWitchHTML(players, nightData) {
+    const night = nightData || {};
+    let statusText = `<p style="color:#aaa; margin-bottom:12px;">⏳ Hexe überlegt noch...</p>`;
+    if (night.witchDone) {
+        let info = "Kein Trank eingesetzt.";
+        if (night.witchSaved) info = `Opfer (${players[night.finalWolfTarget]?.name}) geheilt!`;
+        if (night.witchPoisonTarget) info = `${players[night.witchPoisonTarget]?.name} vergiftet!`;
+        statusText = `<p style="color:#4ade80; margin-bottom:12px;">✅ Hexe ist fertig! (${info})</p>`;
+    }
+    return statusText + `<button id="btn-next-phase">Tag anbrechen lassen ☀️</button>`;
+}

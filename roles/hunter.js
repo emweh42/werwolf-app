@@ -25,3 +25,56 @@ export function attachHunterEvents(roomCode) {
         });
     });
 }
+
+export function getHostHunterHTML(players, room) {
+    const targetId = room.hunterTarget;
+    if (targetId && players[targetId]) {
+        return `
+            <p style="color:#f59e0b; margin-bottom:12px;">🎯 Der Jäger schießt auf: <strong>${players[targetId].name}</strong>!</p>
+            <button id="btn-confirm-hunter" style="background-color:#d97706;">💥 Schuss ausführen & Weiter</button>
+        `;
+    }
+    return `<p style="color:#aaa; margin-bottom:12px;">⏳ Der Jäger ist gestorben und wählt sein letztes Opfer...</p>`;
+}
+
+export function resolveHunterShot(roomCode, room, checkWinCondition, startNight) {
+    const players = { ...room.players };
+    const targetId = room.hunterTarget;
+    const deadNames = room.lastNightDeaths ? [...room.lastNightDeaths] : new Array();
+
+    if (targetId && players[targetId]?.alive) {
+        players[targetId].alive = false;
+        if (room.nextAfterHunter === "day") {
+            deadNames.push(`${players[targetId].name} (vom Jäger erschossen)`);
+        }
+    }
+
+    const winMessage = checkWinCondition(players);
+    if (winMessage) {
+        db.ref(`rooms/${roomCode}`).update({
+            players: players,
+            lastNightDeaths: deadNames,
+            hunterTarget: null,
+            status: "game_over",
+            winnerMessage: winMessage
+        });
+        return;
+    }
+
+    if (room.nextAfterHunter === "day") {
+        db.ref(`rooms/${roomCode}`).update({
+            players: players,
+            lastNightDeaths: deadNames,
+            dayVotes: null,
+            hunterTarget: null,
+            status: "day"
+        });
+    } else {
+        const currentDay = room.dayCount || 1;
+        db.ref(`rooms/${roomCode}`).update({
+            players: players,
+            hunterTarget: null,
+            dayCount: currentDay + 1
+        }).then(() => startNight(players));
+    }
+}

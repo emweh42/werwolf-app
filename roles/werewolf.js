@@ -35,3 +35,29 @@ export function attachWolfEvents(roomCode, myPlayerId) {
         });
     });
 }
+
+export function getHostWolfHTML(players, nightData) {
+    const votes = nightData?.wolfVotes || {};
+    let html = "<p><strong>Stimmen der Werwölfe:</strong></p><ul style='list-style:none; margin:8px 0;'>";
+    for (let wolfId in votes) {
+        html += `<li>🐺 ${players[wolfId]?.name} ➡️ <strong>${players[votes[wolfId]]?.name}</strong></li>`;
+    }
+    html += "</ul><p style='font-size:0.85rem; color:#aaa;'>Logge das finale Opfer ein:</p>";
+    for (let id in players) {
+        if (players[id].alive && players[id].role !== "Werwolf") {
+            html += `<button class="lock-victim-btn" data-id="${id}" style="margin-top:6px;">🎯 ${players[id].name} fressen & Weiter</button>`;
+        }
+    }
+    return html;
+}
+
+export function attachHostWolfEvents(roomCode, onNextPhase) {
+    document.querySelectorAll(".lock-victim-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const victimId = btn.getAttribute("data-id");
+            db.ref(`rooms/${roomCode}/nightData`).update({ finalWolfTarget: victimId }).then(() => {
+                db.ref(`rooms/${roomCode}`).once("value").then((s) => onNextPhase(s.val()));
+            });
+        });
+    });
+}

@@ -26,3 +26,11 @@ export function attachSeerEvents(roomCode) {
         });
     });
 }
+
+export function getHostSeerHTML(players, nightData) {
+    const checkedId = nightData?.seerChecked;
+    const statusText = checkedId
+        ? `<p style="color:#4ade80; margin-bottom:12px;">✅ Seherin hat <strong>${players[checkedId]?.name}</strong> geprüft!</p>`
+        : `<p style="color:#aaa; margin-bottom:12px;">⏳ Seherin wählt noch...</p>`;
+    return statusText + `<button id="btn-next-phase">Nächste Phase ➡️</button>`;
+}
