@@ -282,32 +282,11 @@ function renderHostGame() {
             return;
         }
 
+        let isWolfPhase = false;
         if (room.status === "night_wolves") {
             const mod = await import("./roles/werewolf.js");
             html += mod.getHostWolfHTML(currentPlayers, room.nightData);
-
-            const hasHistory = room.history && room.history.length > 0;
-            if (hasHistory) {
-                html += `<button id="btn-host-undo" style="background-color:#374151; color:#e5e7eb; font-size:0.85rem; padding:10px; margin-top:12px;">
-                            ↩️ Letzten Schritt rückgängig (${room.history.length})
-                         </button>`;
-            }
-            if (room.status !== "game_over") {
-                html += `<hr style="border-color:#333; margin:20px 0 10px;">
-                         <button id="btn-host-abort-game" style="background-color:#262626; color:#aaa; font-size:0.85rem; padding:10px;">🛑 Spiel abbrechen & Raum schließen</button>`;
-            }
-
-            content.innerHTML = html;
-            mod.attachHostWolfEvents(currentRoomCode, goToNextPhase);
-
-            const undoBtn = document.getElementById("btn-host-undo");
-            if (undoBtn) {
-                undoBtn.addEventListener("click", () => {
-                    if (!confirm("Möchtest du wirklich zum vorherigen Schritt zurückkehren?")) return;
-                    undoLastStep(currentRoomCode, room);
-                });
-            }
-            return;
+            isWolfPhase = true;
         } else if (room.status === "night_seer") {
             const mod = await import("./roles/seer.js");
             html += mod.getHostSeerHTML(currentPlayers, room.nightData);
@@ -370,6 +349,11 @@ function renderHostGame() {
 
         content.innerHTML = html;
         attachCommonHostEvents(room);
+
+        if (isWolfPhase) {
+            const mod = await import("./roles/werewolf.js");
+            mod.attachHostWolfEvents(currentRoomCode, goToNextPhase);
+        }
     });
 }
 
