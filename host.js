@@ -278,8 +278,10 @@ function renderHostGame() {
             html += `<button id="btn-skip-lynch" style="background-color:#444; margin-top:8px;">🕊️ Niemanden hinrichten -> Nächste Nacht</button>`;
         } else if (room.status === "game_over") {
             html += `<h2 style="color:#4ade80; margin:15px 0;">${room.winnerMessage}</h2>`;
-            html += `<button id="btn-close-room" style="background-color:#444; margin-top:10px;">🗑️ Raum schließen & Neu starten</button>`;
+            html += `<button id="btn-play-again" style="background-color:#2a9d8f; margin-top:10px;">🔄 Nochmal spielen (Zurück in die Lobby)</button>`;
+            html += `<button id="btn-close-room" style="background-color:#444; margin-top:8px;">🗑️ Raum schließen & Beenden</button>`;
         }
+
 
         if (room.status !== "game_over") {
             html += `<hr style="border-color:#333; margin:20px 0 10px;">
@@ -341,6 +343,11 @@ function attachCommonHostEvents(room) {
                 location.reload();
             });
         });
+    }
+
+    const playAgainBtn = document.getElementById("btn-play-again");
+    if (playAgainBtn) {
+        playAgainBtn.addEventListener("click", () => resetRoomToLobby(room));
     }
 
     const closeBtn = document.getElementById("btn-close-room");
@@ -419,4 +426,35 @@ function checkWinCondition(players) {
     if (livingWolves === 0) return "🎉 Das Dorf gewinnt! Alle Werwölfe wurden besiegt.";
     if (livingPlayers.length - livingWolves === 0) return "🐺 Die Werwölfe gewinnen! Alle Dorfbewohner wurden ausgelöscht.";
     return null;
+}
+
+// Setzt den Raum und alle Spieler für eine neue Runde in die Lobby zurück
+function resetRoomToLobby(room) {
+    const resetPlayers = {};
+    for (let id in room.players) {
+        // Nur Spieler behalten, die noch online sind (oder du behältst alle)
+        resetPlayers[id] = {
+            name: room.players[id].name,
+            alive: true,
+            online: room.players[id].online !== false,
+            activeTab: room.players[id].activeTab || null
+        };
+    }
+
+    db.ref(`rooms/${currentRoomCode}`).update({
+        status: "lobby",
+        players: resetPlayers,
+        dayCount: null,
+        phaseQueue: null,
+        nightData: null,
+        dayVotes: null,
+        lastNightDeaths: null,
+        winnerMessage: null,
+        hunterTarget: null,
+        nextAfterHunter: null
+    }).then(() => {
+        document.getElementById("display-room-code").textContent = currentRoomCode;
+        showScreen("host-lobby-screen");
+        listenForPlayers(currentRoomCode);
+    });
 }

@@ -143,7 +143,19 @@ function listenToRoom(roomCode) {
             location.reload();
             return;
         }
-        if (!room || room.status === "lobby") return;
+
+        // Wenn der Host "Nochmal spielen" drückt -> zurück in den Warteraum!
+        if (room.status === "lobby") {
+            isRoleVisible = false;
+            isPlayerListVisible = false;
+            if (room.players && room.players[myPlayerId]) {
+                document.getElementById("display-player-name").textContent = room.players[myPlayerId].name;
+                document.getElementById("player-room-code").textContent = roomCode;
+            }
+            showScreen("player-lobby-screen");
+            return;
+        }
+
         showScreen("game-screen");
         renderPlayerScreen(room);
     });
@@ -326,7 +338,7 @@ function attachCommonEvents(room) {
             });
         });
     }
-    
+
     const exitEndBtn = document.getElementById("btn-player-exit-end");
     if (exitEndBtn) {
         exitEndBtn.addEventListener("click", () => {
