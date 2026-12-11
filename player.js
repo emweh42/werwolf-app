@@ -252,9 +252,9 @@ async function renderPlayerScreen(room) {
         title.textContent = "🔫 Letzter Schuss!";
         if (me.role === "Jäger" && !me.alive) {
             const mod = await import("./roles/hunter.js");
-            content.innerHTML = bodyHTML + mod.getHunterHTML(players, myPlayerId);
+            content.innerHTML = bodyHTML + mod.renderPlayer(room, myPlayerId)
             attachCommonEvents(room);
-            mod.attachHunterEvents(currentRoomCode);
+            mod.attachPlayer(currentRoomCode);
         } else {
             content.innerHTML = bodyHTML + `<h2 style="margin:20px 0;">😱 Der Jäger zielt...</h2><p style="color:#aaa;">Der Jäger wählt sein letztes Opfer!</p>`;
             attachCommonEvents(room);

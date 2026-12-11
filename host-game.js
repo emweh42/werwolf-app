@@ -25,6 +25,7 @@ function attachDisconnectEvents(room) {
             const id = btn.getAttribute("data-id");
             const updatedPlayers = { ...room.players };
             updatedPlayers[id].alive = false;
+            applyHeartbreak(updatedPlayers, room.lovers, room.settings);
             updatedPlayers[id].online = true;
 
             const winMessage = checkWinCondition(updatedPlayers, room.lovers);
