@@ -1,4 +1,5 @@
 import { db } from "../firebase-config.js";
+import { saveHistorySnapshot } from "../history.js";
 
 export function getWolfHTML(players, votes, myPlayerId) {
     const fellowWolves = Object.entries(players)
@@ -55,8 +56,11 @@ export function attachHostWolfEvents(roomCode, onNextPhase) {
     document.querySelectorAll(".lock-victim-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
             const victimId = btn.getAttribute("data-id");
-            db.ref(`rooms/${roomCode}/nightData`).update({ finalWolfTarget: victimId }).then(() => {
-                db.ref(`rooms/${roomCode}`).once("value").then((s) => onNextPhase(s.val()));
+            db.ref(`rooms/${roomCode}`).once("value").then(async (s) => {
+                await saveHistorySnapshot(roomCode, s.val());
+                await db.ref(`rooms/${roomCode}/nightData`).update({ finalWolfTarget: victimId });
+                const updated = await db.ref(`rooms/${roomCode}`).once("value");
+                onNextPhase(updated.val());
             });
         });
     });

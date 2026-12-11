@@ -1,6 +1,7 @@
 import { db } from "./firebase-config.js";
 import { showScreen, generateRoomCode, shuffleArray, saveSession, clearSession } from "./helpers.js";
 import { ROLES_REGISTRY } from "./roles/registry.js";
+import { saveHistorySnapshot, undoLastStep } from "./history.js";
 
 let currentRoomCode = null;
 const hostTabToken = Math.random().toString(36).substring(2);
@@ -281,8 +282,28 @@ function renderHostGame() {
         if (room.status === "night_wolves") {
             const mod = await import("./roles/werewolf.js");
             html += mod.getHostWolfHTML(currentPlayers, room.nightData);
+
+            const hasHistory = room.history && room.history.length > 0;
+            if (hasHistory) {
+                html += `<button id="btn-host-undo" style="background-color:#374151; color:#e5e7eb; font-size:0.85rem; padding:10px; margin-top:12px;">
+                            ↩️ Letzten Schritt rückgängig (${room.history.length})
+                         </button>`;
+            }
+            if (room.status !== "game_over") {
+                html += `<hr style="border-color:#333; margin:20px 0 10px;">
+                         <button id="btn-host-abort-game" style="background-color:#262626; color:#aaa; font-size:0.85rem; padding:10px;">🛑 Spiel abbrechen & Raum schließen</button>`;
+            }
+
             content.innerHTML = html;
             mod.attachHostWolfEvents(currentRoomCode, goToNextPhase);
+
+            const undoBtn = document.getElementById("btn-host-undo");
+            if (undoBtn) {
+                undoBtn.addEventListener("click", () => {
+                    if (!confirm("Möchtest du wirklich zum vorherigen Schritt zurückkehren?")) return;
+                    undoLastStep(currentRoomCode, room);
+                });
+            }
             return;
         } else if (room.status === "night_seer") {
             const mod = await import("./roles/seer.js");
@@ -331,7 +352,13 @@ function renderHostGame() {
             html += `<button id="btn-play-again" style="background-color:#2a9d8f; margin-top:10px;">🔄 Nochmal spielen (Zurück in die Lobby)</button>`;
             html += `<button id="btn-close-room" style="background-color:#444; margin-top:8px;">🗑️ Raum schließen & Beenden</button>`;
         }
-
+        // Undo-Button anzeigen, wenn es einen Verlauf gibt
+        const hasHistory = room.history && room.history.length > 0;
+        if (hasHistory) {
+            html += `<button id="btn-host-undo" style="background-color:#374151; color:#e5e7eb; font-size:0.85rem; padding:10px; margin-top:12px;">
+                        ↩️ Letzten Schritt rückgängig (${room.history.length})
+                     </button>`;
+        }
 
         if (room.status !== "game_over") {
             html += `<hr style="border-color:#333; margin:20px 0 10px;">
@@ -363,24 +390,57 @@ function getGroupedVoteSummaryHTML(players, dayVotes) {
 
 function attachCommonHostEvents(room) {
     const nextBtn = document.getElementById("btn-next-phase");
-    if (nextBtn) nextBtn.addEventListener("click", () => goToNextPhase(room));
+    if (nextBtn) {
+        nextBtn.addEventListener("click", () => {
+            saveHistorySnapshot(currentRoomCode, room).then(() => goToNextPhase(room));
+        });
+    }
 
     const revealBtn = document.getElementById("btn-reveal-votes");
-    if (revealBtn) revealBtn.addEventListener("click", () => db.ref(`rooms/${currentRoomCode}`).update({ status: "day_reveal" }));
+    if (revealBtn) {
+        revealBtn.addEventListener("click", () => {
+            saveHistorySnapshot(currentRoomCode, room).then(() => {
+                db.ref(`rooms/${currentRoomCode}`).update({ status: "day_reveal" });
+            });
+        });
+    }
 
     const revoteBtn = document.getElementById("btn-revote");
-    if (revoteBtn) revoteBtn.addEventListener("click", () => db.ref(`rooms/${currentRoomCode}`).update({ dayVotes: null, status: "day" }));
+    if (revoteBtn) {
+        revoteBtn.addEventListener("click", () => {
+            db.ref(`rooms/${currentRoomCode}`).update({ dayVotes: null, status: "day" });
+        });
+    }
 
-    document.querySelectorAll(".lynch-btn").forEach((btn) => btn.addEventListener("click", () => handleDayVote(room, btn.getAttribute("data-id"))));
+    document.querySelectorAll(".lynch-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const targetId = btn.getAttribute("data-id");
+            saveHistorySnapshot(currentRoomCode, room).then(() => handleDayVote(room, targetId));
+        });
+    });
 
     const skipBtn = document.getElementById("btn-skip-lynch");
-    if (skipBtn) skipBtn.addEventListener("click", () => handleDayVote(room, null));
+    if (skipBtn) {
+        skipBtn.addEventListener("click", () => {
+            saveHistorySnapshot(currentRoomCode, room).then(() => handleDayVote(room, null));
+        });
+    }
 
     const confirmHunterBtn = document.getElementById("btn-confirm-hunter");
     if (confirmHunterBtn) {
-        confirmHunterBtn.addEventListener("click", async () => {
-            const mod = await import("./roles/hunter.js");
-            mod.resolveHunterShot(currentRoomCode, room, checkWinCondition, startNight);
+        confirmHunterBtn.addEventListener("click", () => {
+            saveHistorySnapshot(currentRoomCode, room).then(async () => {
+                const mod = await import("./roles/hunter.js");
+                mod.resolveHunterShot(currentRoomCode, room, checkWinCondition, startNight);
+            });
+        });
+    }
+
+    const undoBtn = document.getElementById("btn-host-undo");
+    if (undoBtn) {
+        undoBtn.addEventListener("click", () => {
+            if (!confirm("Möchtest du wirklich zum vorherigen Schritt zurückkehren?")) return;
+            undoLastStep(currentRoomCode, room);
         });
     }
 
@@ -388,10 +448,11 @@ function attachCommonHostEvents(room) {
     if (abortGameBtn) {
         abortGameBtn.addEventListener("click", () => {
             if (!confirm("⚠️ Achtung: Willst du das laufende Spiel wirklich für ALLE Spieler abbrechen?")) return;
-            db.ref(`rooms/${currentRoomCode}`).remove().then(() => {
+            const roomRef = db.ref(`rooms/${currentRoomCode}`);
+            roomRef.onDisconnect().cancel().then(() => {
                 clearSession();
-                location.reload();
-            });
+                return roomRef.remove();
+            }).then(() => location.reload());
         });
     }
 
@@ -407,12 +468,9 @@ function attachCommonHostEvents(room) {
             roomRef.onDisconnect().cancel().then(() => {
                 clearSession();
                 return roomRef.remove();
-            }).then(() => {
-                location.reload();
-            });
+            }).then(() => location.reload());
         });
     }
-
 }
 
 async function goToNextPhase(room) {
@@ -481,9 +539,11 @@ function checkWinCondition(players) {
 
 // Setzt den Raum und alle Spieler für eine neue Runde in die Lobby zurück
 function resetRoomToLobby(room) {
+    // Alten Spiel-Listener sauber beenden, bevor wir in die Lobby zurückkehren
+    db.ref(`rooms/${currentRoomCode}`).off();
+
     const resetPlayers = {};
     for (let id in room.players) {
-        // Nur Spieler behalten, die noch online sind (oder du behältst alle)
         resetPlayers[id] = {
             name: room.players[id].name,
             alive: true,
@@ -502,8 +562,10 @@ function resetRoomToLobby(room) {
         lastNightDeaths: null,
         winnerMessage: null,
         hunterTarget: null,
-        nextAfterHunter: null
+        nextAfterHunter: null,
+        history: null
     }).then(() => {
+        setupHostPresence(currentRoomCode);
         document.getElementById("display-room-code").textContent = currentRoomCode;
         showScreen("host-lobby-screen");
         listenForPlayers(currentRoomCode);
