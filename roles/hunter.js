@@ -37,7 +37,7 @@ export function getHostHunterHTML(players, room) {
     return `<p style="color:#aaa; margin-bottom:12px;">⏳ Der Jäger ist gestorben und wählt sein letztes Opfer...</p>`;
 }
 
-export function resolveHunterShot(roomCode, room, checkWinCondition, startNight) {
+export function resolveHunterShot(roomCode, room, checkWinCondition, startNight, applyHeartbreak) {
     const players = { ...room.players };
     const targetId = room.hunterTarget;
     const deadNames = room.lastNightDeaths ? [...room.lastNightDeaths] : new Array();
@@ -48,9 +48,17 @@ export function resolveHunterShot(roomCode, room, checkWinCondition, startNight)
             const roleInfo = room.settings?.revealRolesOnDeath ? `, ${players[targetId].role}` : "";
             deadNames.push(`${players[targetId].name} (vom Jäger erschossen${roleInfo})`);
         }
+
+        // Sofort prüfen, ob das Jäger-Opfer verliebt war -> Partner stirbt direkt mit!
+        if (applyHeartbreak) {
+            const grief = applyHeartbreak(players, room.lovers, room.settings);
+            if (grief && room.nextAfterHunter === "day") {
+                deadNames.push(grief.nameText);
+            }
+        }
     }
 
-    const winMessage = checkWinCondition(players);
+    const winMessage = checkWinCondition(players, room.lovers);
     if (winMessage) {
         db.ref(`rooms/${roomCode}`).update({
             players: players,

@@ -231,7 +231,7 @@ function attachCommonHostEvents(room) {
         confirmHunterBtn.addEventListener("click", () => {
             saveHistorySnapshot(currentRoomCode, room).then(async () => {
                 const mod = await import("./roles/hunter.js");
-                mod.resolveHunterShot(currentRoomCode, room, checkWinCondition, startNight);
+                mod.resolveHunterShot(currentRoomCode, room, checkWinCondition, startNight, applyHeartbreak);
             });
         });
     }
@@ -351,7 +351,7 @@ async function handleDayVote(room, targetId) {
 }
 
 
-function applyHeartbreak(roster, pair, opts) {
+export function applyHeartbreak(roster, pair, opts) {
     if (!pair || pair.length !== 2) return null;
     const [firstId, secondId] = pair;
     const first = roster[firstId];

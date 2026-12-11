@@ -4,21 +4,22 @@ import { db } from "./firebase-config.js";
 export function saveHistorySnapshot(roomCode, room) {
     // Wir kopieren alle spielrelevanten Felder (ohne history selbst, damit es nicht verschachtelt!)
     const snapshot = {
-        status: room.status || null,
-        players: room.players || null,
-        dayCount: room.dayCount || 1,
-        phaseQueue: room.phaseQueue || null,
-        nightData: room.nightData || null,
-        dayVotes: room.dayVotes || null,
-        lastNightDeaths: room.lastNightDeaths || null,
-        winnerMessage: room.winnerMessage || null,
-        lovers: room.lovers || null,
-        hunterTarget: room.hunterTarget || null,
-        nextAfterHunter: room.nextAfterHunter || null
+        status: room.status ?? null,
+        players: room.players ?? null,
+        dayCount: room.dayCount ?? 1,
+        phaseQueue: room.phaseQueue ?? null,
+        nightData: room.nightData ?? null,
+        dayVotes: room.dayVotes ?? null,
+        lastNightDeaths: room.lastNightDeaths ?? null,
+        winnerMessage: room.winnerMessage ?? null,
+        lovers: room.lovers ?? null,
+        hunterTarget: room.hunterTarget ?? null,
+        nextAfterHunter: room.nextAfterHunter ?? null
     };
 
+    const cleanSnapshot = JSON.parse(JSON.stringify(snapshot));
     const currentHistory = room.history ? [...room.history] : new Array();
-    currentHistory.push(snapshot);
+    currentHistory.push(cleanSnapshot);
 
     // Maximal die letzten 10 Schritte merken
     if (currentHistory.length > 10) {
