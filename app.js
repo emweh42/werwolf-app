@@ -1,4 +1,4 @@
-import { setupHost, reconnectHost } from "./host.js";
+import { setupHost, reconnectHost } from "./host-lobby.js";
 import { setupPlayer, reconnectPlayer } from "./player.js";
 import { loadSession } from "./helpers.js";
 

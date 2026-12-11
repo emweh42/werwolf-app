@@ -79,3 +79,7 @@ export function resolveHunterShot(roomCode, room, checkWinCondition, startNight)
         }).then(() => startNight(players, room.settings));
     }
 }
+
+export const renderPlayer = (room, myId) => getHunterHTML(room.players, myId);
+export const attachPlayer = (roomCode) => attachHunterEvents(roomCode);
+export const renderHost = (room) => getHostHunterHTML(room.players, room);

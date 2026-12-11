@@ -65,3 +65,8 @@ export function attachHostWolfEvents(roomCode, onNextPhase) {
         });
     });
 }
+
+export const renderPlayer = (room, myId) => getWolfHTML(room.players, room.nightData?.wolfVotes || {}, myId);
+export const attachPlayer = (roomCode, myId) => attachWolfEvents(roomCode, myId);
+export const renderHost = (room) => getHostWolfHTML(room.players, room.nightData);
+export const attachHost = (roomCode, onNextPhase) => attachHostWolfEvents(roomCode, onNextPhase);

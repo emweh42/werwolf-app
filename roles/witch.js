@@ -89,3 +89,6 @@ export function getHostWitchHTML(players, nightData) {
     return statusText + `<button id="btn-next-phase">Nächste Phase ➡️</button>`;
 }
 
+export const renderPlayer = (room, myId) => getWitchHTML(room.players, room.players[myId], room.nightData || {}, myId, room.settings);
+export const attachPlayer = (roomCode, myId, room) => attachWitchEvents(roomCode, myId, room.settings);
+export const renderHost = (room) => getHostWitchHTML(room.players, room.nightData);

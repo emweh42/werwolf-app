@@ -1,0 +1,211 @@
+import { db } from "./firebase-config.js";
+import { showScreen, generateRoomCode, shuffleArray, saveSession, clearSession } from "./helpers.js";
+import { ROLES_REGISTRY } from "./roles/registry.js";
+import { startHostGame } from "./host-game.js";
+
+let currentRoomCode = null;
+const hostTabToken = Math.random().toString(36).substring(2);
+
+export function setupHost() {
+    document.getElementById("btn-create-game").addEventListener("click", createRoom);
+    document.getElementById("btn-start-game").addEventListener("click", startGame);
+    document.getElementById("btn-host-leave-lobby").addEventListener("click", () => {
+        if (!confirm("Möchtest du diese Lobby wirklich schließen und zurück zum Startbildschirm?")) return;
+        db.ref(`rooms/${currentRoomCode}`).remove().then(() => {
+            clearSession();
+            location.reload();
+        });
+    });
+    renderRoleSelector();
+}
+
+export function reconnectHost(roomCode) {
+    db.ref("rooms/" + roomCode).once("value").then((snapshot) => {
+        const room = snapshot.val();
+        // Falls der Raum nicht existiert oder ein leerer Geister-Raum ohne Status ist -> aufräumen!
+        if (!room || !room.status) {
+            db.ref("rooms/" + roomCode).remove();
+            clearSession();
+            return;
+        }
+        currentRoomCode = roomCode;
+        setupHostPresence(roomCode);
+        if (room.status === "lobby") {
+            document.getElementById("display-room-code").textContent = roomCode;
+            showScreen("host-lobby-screen");
+            listenForPlayers(roomCode);
+        } else {
+            startHostGame(roomCode);
+        }
+    });
+}
+
+
+export function setupHostPresence(roomCode) {
+    const roomRef = db.ref(`rooms/${roomCode}`);
+
+    db.ref(".info/connected").on("value", (snap) => {
+        if (snap.val() === true) {
+            roomRef.onDisconnect().update({ hostOnline: false });
+            roomRef.update({ hostOnline: true, hostTabToken: hostTabToken });
+        }
+    });
+
+    // Verhindert doppelte Host-Tabs
+    roomRef.child("hostTabToken").on("value", (snap) => {
+        if (snap.val() && snap.val() !== hostTabToken) {
+            alert("Du hast die Spielleiter-Ansicht in einem anderen Tab geöffnet. Dieser Tab wird getrennt.");
+            clearSession();
+            location.reload();
+        }
+    });
+}
+
+
+function renderRoleSelector() {
+    const container = document.getElementById("role-selection-container");
+    container.innerHTML = "";
+
+    for (let roleName in ROLES_REGISTRY) {
+        const cfg = ROLES_REGISTRY[roleName];
+        const row = document.createElement("div");
+        row.className = "role-row";
+        row.innerHTML = `
+            <span>${cfg.icon} ${roleName}:</span>
+            <div class="role-controls">
+                <button type="button" class="role-btn btn-minus" data-role="${roleName}">-</button>
+                <span class="role-val" data-role="${roleName}" data-min="${cfg.minCount || 0}" data-max="${cfg.maxCount}">${cfg.defaultCount}</span>
+                <button type="button" class="role-btn btn-plus" data-role="${roleName}">+</button>
+            </div>
+        `;
+        container.appendChild(row);
+    }
+
+    container.querySelectorAll(".btn-minus").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const span = container.querySelector(`.role-val[data-role="${btn.getAttribute("data-role")}"]`);
+            const min = parseInt(span.getAttribute("data-min")) || 0;
+            const val = parseInt(span.textContent);
+            if (val > min) span.textContent = val - 1;
+        });
+    });
+
+    container.querySelectorAll(".btn-plus").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const span = container.querySelector(`.role-val[data-role="${btn.getAttribute("data-role")}"]`);
+            const max = parseInt(span.getAttribute("data-max"));
+            const val = parseInt(span.textContent);
+            if (val < max) span.textContent = val + 1;
+        });
+    });
+}
+
+function createRoom() {
+    const roomCode = generateRoomCode();
+    db.ref("rooms/" + roomCode).once("value").then((snapshot) => {
+        if (snapshot.exists()) return createRoom();
+        db.ref("rooms/" + roomCode).set({ status: "lobby", createdAt: Date.now(), hostOnline: true }).then(() => {
+            currentRoomCode = roomCode;
+            saveSession({ role: "host", roomCode: roomCode });
+            setupHostPresence(roomCode);
+            document.getElementById("display-room-code").textContent = roomCode;
+            showScreen("host-lobby-screen");
+            listenForPlayers(roomCode);
+        });
+    });
+}
+
+export function listenForPlayers(roomCode) {
+    const listEl = document.getElementById("host-player-list");
+    const countEl = document.getElementById("player-count");
+
+    db.ref(`rooms/${roomCode}/players`).on("value", (snapshot) => {
+        listEl.innerHTML = "";
+        let count = 0;
+        snapshot.forEach((child) => {
+            const p = child.val();
+            if (!p || !p.name) {
+                child.ref.remove(); // Geister-Eintrag ohne Namen sofort löschen
+                return;
+            }
+            count++;
+            const li = document.createElement("li");
+            li.textContent = "👤 " + p.name;
+            li.style.padding = "6px 0";
+            listEl.appendChild(li);
+        });
+        countEl.textContent = count;
+    });
+}
+
+function startGame() {
+    db.ref("rooms/" + currentRoomCode + "/players").off();
+    let deck = new Array();
+    document.querySelectorAll(".role-val").forEach((span) => {
+        const roleName = span.getAttribute("data-role");
+        const count = parseInt(span.textContent) || 0;
+        for (let i = 0; i < count; i++) deck.push(roleName);
+    });
+
+    db.ref(`rooms/${currentRoomCode}/players`).once("value").then((snapshot) => {
+        const players = snapshot.val();
+        if (!players) return alert("Keine Spieler im Raum!");
+
+        const playerIds = Object.keys(players);
+        if (playerIds.length < deck.length) return alert("Zu wenig Spieler für die gewählten Sonderrollen!");
+
+        while (deck.length < playerIds.length) deck.push("Dorfbewohner");
+
+        // Start-Rollenverteilung für die Spieler-Übersicht zählen
+        const initialRoles = {};
+        deck.forEach((roleName) => {
+            initialRoles[roleName] = (initialRoles[roleName] || 0) + 1;
+        });
+
+        deck = shuffleArray(deck);
+
+        const updatedPlayers = {};
+        playerIds.forEach((id, idx) => {
+            const role = deck[idx];
+            updatedPlayers[id] = { ...players[id], role: role };
+            if (role === "Hexe") {
+                updatedPlayers[id].healUsed = false;
+                updatedPlayers[id].poisonUsed = false;
+            }
+        });
+
+        const gameSettings = {
+            seerMode: document.getElementById("setting-seer-mode").value,
+            jesterIsEvil: document.getElementById("setting-jester-evil").checked,
+            witchOnePotionPerNight: document.getElementById("setting-witch-one-potion").checked,
+            revealRolesOnDeath: document.getElementById("setting-reveal-roles").checked
+        };
+
+        db.ref(`rooms/${currentRoomCode}`).update({
+            players: updatedPlayers,
+            dayCount: 1,
+            settings: gameSettings,
+            initialRoles: initialRoles
+        }).then(() => startNight(updatedPlayers, gameSettings));
+    });
+}
+
+export function startNight(players, settings = {}) {
+    const phases = new Array();
+    const revealOnDeath = settings.revealRolesOnDeath === true;
+
+    for (let roleName in ROLES_REGISTRY) {
+        const phase = ROLES_REGISTRY[roleName].nightPhase;
+        // Wenn Rollen nicht aufgedeckt werden -> Phase läuft auch für tote Rollen weiter!
+        const shouldRunPhase = revealOnDeath
+            ? Object.values(players).some((p) => p.alive && p.role === roleName)
+            : Object.values(players).some((p) => p.role === roleName);
+
+        if (phase && shouldRunPhase && !phases.includes(phase)) phases.push(phase);
+    }
+    phases.push("morning_intro");
+    phases.push("day");
+
+    db.ref(`rooms/${currentRoomCode}`).update({ status: phases[0], phaseQueue: phases, nightData: null });
+    startHostGame(currentRoomCode);
+}

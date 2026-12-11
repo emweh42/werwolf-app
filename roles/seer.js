@@ -53,3 +53,6 @@ export function getHostSeerHTML(players, nightData) {
     return statusText + `<button id="btn-next-phase">Nächste Phase ➡️</button>`;
 }
 
+export const renderPlayer = (room, myId) => getSeerHTML(room.players, room.nightData?.seerChecked, myId, room.settings);
+export const attachPlayer = (roomCode) => attachSeerEvents(roomCode);
+export const renderHost = (room) => getHostSeerHTML(room.players, room.nightData);

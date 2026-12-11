@@ -1,7 +1,7 @@
 import { db } from "./firebase-config.js";
-import { showScreen, saveSession, clearSession } from "./helpers.js";
+import { showScreen, saveSession, clearSession, buildVoteSummary } from "./helpers.js";
 import { ROLES_REGISTRY } from "./roles/registry.js";
-import { reconnectHost, setupHostPresence } from "./host.js";
+import { reconnectHost, setupHostPresence } from "./host-lobby.js";
 
 let currentRoomCode = null;
 let myPlayerId = null;
@@ -260,7 +260,7 @@ async function renderPlayerScreen(room) {
     if (!me.alive && room.status !== "game_over") {
         title.textContent = "💀 Ausgeschieden";
         bodyHTML += `<p style="color:#aaa;">Du bist ausgeschieden. Bitte verrate niemandem etwas!</p>`;
-        if (room.status === "day_reveal") bodyHTML += getVoteRevealHTML(players, room.dayVotes || {});
+        if (room.status === "day_reveal") bodyHTML += buildVoteSummary(players, room.dayVotes, "📢 Wahlergebnis:");
         content.innerHTML = bodyHTML;
         attachCommonEvents(room);
         return;
@@ -272,19 +272,9 @@ async function renderPlayerScreen(room) {
         title.textContent = "🌙 Nacht";
         if (myRoleConfig && myRoleConfig.nightPhase === room.status) {
             const mod = await import(myRoleConfig.modulePath);
-            if (me.role === "Werwolf") {
-                content.innerHTML = bodyHTML + mod.getWolfHTML(players, room.nightData?.wolfVotes || {}, myPlayerId);
-                attachCommonEvents(room);
-                mod.attachWolfEvents(currentRoomCode, myPlayerId);
-            } else if (me.role === "Seherin") {
-                content.innerHTML = bodyHTML + mod.getSeerHTML(players, room.nightData?.seerChecked, myPlayerId, room.settings);
-                attachCommonEvents(room);
-                mod.attachSeerEvents(currentRoomCode);
-            } else if (me.role === "Hexe") {
-                content.innerHTML = bodyHTML + mod.getWitchHTML(players, me, room.nightData || {}, myPlayerId, room.settings);
-                attachCommonEvents(room);
-                mod.attachWitchEvents(currentRoomCode, myPlayerId, room.settings);
-            }
+            content.innerHTML = bodyHTML + mod.renderPlayer(room, myPlayerId);
+            attachCommonEvents(room);
+            if (mod.attachPlayer) mod.attachPlayer(currentRoomCode, myPlayerId, room);
         } else {
             content.innerHTML = bodyHTML + `<h2 style="margin:20px 0;">😴 Du schläfst...</h2><p style="color:#aaa;">Schließe die Augen und warte auf den Erzähler.</p>`;
             attachCommonEvents(room);
@@ -304,7 +294,7 @@ async function renderPlayerScreen(room) {
         bodyHTML += getSecretDayVoteHTML(players, room.lastNightDeaths || [], room.dayVotes || {});
     } else if (room.status === "day_reveal") {
         title.textContent = "⚖️ Wahlergebnis";
-        bodyHTML += getVoteRevealHTML(players, room.dayVotes || {});
+        bodyHTML += buildVoteSummary(players, room.dayVotes, "📢 Wahlergebnis:");
     } else if (room.status === "game_over") {
         title.textContent = "🏆 Spielende";
         let rolesHTML = `<ul style="list-style:none; text-align:left; background:#262626; padding:12px; border-radius:8px; margin:15px 0;">`;
@@ -339,25 +329,6 @@ function getSecretDayVoteHTML(players, deaths, dayVotes) {
         }
     }
     return html + `</div>`;
-}
-
-function getVoteRevealHTML(players, dayVotes) {
-    const livingIds = Object.keys(players).filter((id) => players[id].alive);
-    const votersByTarget = {};
-    livingIds.forEach((id) => { votersByTarget[id] = new Array(); });
-
-    for (let voterId in dayVotes) {
-        if (votersByTarget[dayVotes[voterId]]) votersByTarget[dayVotes[voterId]].push(players[voterId]?.name || "?");
-    }
-    livingIds.sort((a, b) => votersByTarget[b].length - votersByTarget[a].length);
-
-    let html = `<h3 style="margin-bottom:10px;">📢 Wahlergebnis:</h3><ul style="list-style:none; text-align:left; background:#262626; padding:12px; border-radius:8px;">`;
-    livingIds.forEach((id) => {
-        const voters = votersByTarget[id];
-        const names = voters.length > 0 ? ` <span style="color:#aaa; font-size:0.85rem;">(${voters.join(", ")})</span>` : "";
-        html += `<li style="padding:4px 0;"><strong>${players[id].name}:</strong> ${voters.length} Stimmen${names}</li>`;
-    });
-    return html + `</ul>`;
 }
 
 function attachCommonEvents(room) {
