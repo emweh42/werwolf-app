@@ -9,6 +9,7 @@ let currentRoomCode = null;
 export function startHostGame(roomCode) {
     currentRoomCode = roomCode;
     showScreen("game-screen");
+    renderHostGame();
 }
 
 function attachDisconnectEvents(room) {
@@ -115,10 +116,10 @@ function renderHostGame() {
             html += mod.renderHost(room);
         } else if (room.status === "night_witch") {
             const mod = await import("./roles/witch.js");
-            html += mod.mod.renderHost(room);
+            html += mod.renderHost(room);
         } else if (room.status === "hunter_revenge") {
             const mod = await import("./roles/hunter.js");
-            html += mod.mod.renderHost(room);
+            html += mod.renderHost(room);
         } else if (room.status === "morning_intro") {
             const night = room.nightData || {};
             const previewDeaths = new Array();
