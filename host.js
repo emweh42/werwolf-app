@@ -541,9 +541,24 @@ async function handleDayVote(room, lynchedId) {
 
 function checkWinCondition(players) {
     const livingPlayers = Object.values(players).filter((p) => p.alive);
+
+    // 1. Niemand hat überlebt -> Unentschieden / Niemand gewinnt!
+    if (livingPlayers.length === 0) {
+        return "💀 Niemand gewinnt! Alle Bewohner und Werwölfe sind gefallen.";
+    }
+
     const livingWolves = livingPlayers.filter((p) => p.role === "Werwolf").length;
-    if (livingWolves === 0) return "🎉 Das Dorf gewinnt! Alle Werwölfe wurden besiegt.";
-    if (livingPlayers.length - livingWolves === 0) return "🐺 Die Werwölfe gewinnen! Alle Dorfbewohner wurden ausgelöscht.";
+
+    // 2. Alle Werwölfe tot -> Dorf gewinnt
+    if (livingWolves === 0) {
+        return "🎉 Das Dorf gewinnt! Alle Werwölfe wurden besiegt.";
+    }
+
+    // 3. Alle Dorfbewohner/Sonderrollen tot -> Werwölfe gewinnen
+    if (livingPlayers.length - livingWolves === 0) {
+        return "🐺 Die Werwölfe gewinnen! Alle Dorfbewohner wurden ausgelöscht.";
+    }
+
     return null;
 }
 
