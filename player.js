@@ -12,6 +12,13 @@ const myTabToken = Math.random().toString(36).substring(2); // Einmalige ID nur 
 
 export function setupPlayer() {
     document.getElementById("btn-join-game").addEventListener("click", joinRoom);
+    document.getElementById("btn-player-leave-lobby").addEventListener("click", () => {
+        if (!confirm("Möchtest du den Warteraum wirklich verlassen?")) return;
+        db.ref(`rooms/${currentRoomCode}/players/${myPlayerId}`).remove().then(() => {
+            clearSession();
+            location.reload();
+        });
+    });
 }
 
 export function reconnectPlayer(roomCode, playerId) {
@@ -130,6 +137,12 @@ function joinRoom() {
 function listenToRoom(roomCode) {
     db.ref(`rooms/${roomCode}`).on("value", (snapshot) => {
         const room = snapshot.val();
+        if (!room) {
+            alert("Der Spielleiter hat den Raum geschlossen.");
+            clearSession();
+            location.reload();
+            return;
+        }
         if (!room || room.status === "lobby") return;
         showScreen("game-screen");
         renderPlayerScreen(room);
@@ -145,6 +158,11 @@ function getTopBarHTML(me, players) {
             playerListHTML += `<li style="padding:3px 0; color:${p.alive ? '#f5f5f5' : '#777'};">${p.alive ? "❤️" : "💀"} ${p.name}</li>`;
         }
         playerListHTML += `</ul>`;
+        playerListHTML += `
+            <button id="btn-player-leave-game" style="background:#7f1d1d; color:#fca5a5; font-size:0.8rem; padding:8px; margin-top:10px; width:100%;">
+                🚪 Laufendes Spiel verlassen
+            </button>
+        `;
     }
 
     return `
@@ -243,7 +261,13 @@ async function renderPlayerScreen(room) {
             const p = players[id];
             rolesHTML += `<li style="padding:4px 0;">${p.alive ? "❤️" : "💀"} <strong>${p.name}:</strong> ${p.role}</li>`;
         }
-        bodyHTML = `<h2 style="color:#4ade80; margin:15px 0;">${room.winnerMessage}</h2><h3>🎭 Rollen-Auflösung:</h3>${rolesHTML}</ul>`;
+        rolesHTML += `</ul>`;
+        bodyHTML = `
+            <h2 style="color:#4ade80; margin:15px 0;">${room.winnerMessage}</h2>
+            <h3>🎭 Rollen-Auflösung:</h3>
+            ${rolesHTML}
+            <button id="btn-player-exit-end" style="background-color:#444; margin-top:10px;">🏠 Zurück zum Startbildschirm</button>
+        `;
     }
 
     content.innerHTML = bodyHTML;
@@ -291,6 +315,25 @@ function attachCommonEvents(room) {
 
     const listBtn = document.getElementById("btn-toggle-players");
     if (listBtn) listBtn.addEventListener("click", () => { isPlayerListVisible = !isPlayerListVisible; renderPlayerScreen(room); });
+
+    const leaveGameBtn = document.getElementById("btn-player-leave-game");
+    if (leaveGameBtn) {
+        leaveGameBtn.addEventListener("click", () => {
+            if (!confirm("⚠️ Willst du das laufende Spiel wirklich verlassen? Der Spielleiter wird benachrichtigt.")) return;
+            db.ref(`rooms/${currentRoomCode}/players/${myPlayerId}`).update({ online: false }).then(() => {
+                clearSession();
+                location.reload();
+            });
+        });
+    }
+    
+    const exitEndBtn = document.getElementById("btn-player-exit-end");
+    if (exitEndBtn) {
+        exitEndBtn.addEventListener("click", () => {
+            clearSession();
+            location.reload();
+        });
+    }
 }
 
 function attachDayVoteEvents() {

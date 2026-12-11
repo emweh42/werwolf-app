@@ -8,13 +8,22 @@ const hostTabToken = Math.random().toString(36).substring(2);
 export function setupHost() {
     document.getElementById("btn-create-game").addEventListener("click", createRoom);
     document.getElementById("btn-start-game").addEventListener("click", startGame);
+    document.getElementById("btn-host-leave-lobby").addEventListener("click", () => {
+        if (!confirm("Möchtest du diese Lobby wirklich schließen und zurück zum Startbildschirm?")) return;
+        db.ref(`rooms/${currentRoomCode}`).remove().then(() => {
+            clearSession();
+            location.reload();
+        });
+    });
     renderRoleSelector();
 }
 
 export function reconnectHost(roomCode) {
     db.ref("rooms/" + roomCode).once("value").then((snapshot) => {
         const room = snapshot.val();
-        if (!room) {
+        // Falls der Raum nicht existiert oder ein leerer Geister-Raum ohne Status ist -> aufräumen!
+        if (!room || !room.status) {
+            db.ref("rooms/" + roomCode).remove();
             clearSession();
             return;
         }
@@ -30,6 +39,7 @@ export function reconnectHost(roomCode) {
         }
     });
 }
+
 
 export function setupHostPresence(roomCode) {
     const roomRef = db.ref(`rooms/${roomCode}`);
@@ -271,6 +281,11 @@ function renderHostGame() {
             html += `<button id="btn-close-room" style="background-color:#444; margin-top:10px;">🗑️ Raum schließen & Neu starten</button>`;
         }
 
+        if (room.status !== "game_over") {
+            html += `<hr style="border-color:#333; margin:20px 0 10px;">
+                     <button id="btn-host-abort-game" style="background-color:#262626; color:#aaa; font-size:0.85rem; padding:10px;">🛑 Spiel abbrechen & Raum schließen</button>`;
+        }
+
         content.innerHTML = html;
         attachCommonHostEvents(room);
     });
@@ -317,8 +332,30 @@ function attachCommonHostEvents(room) {
         });
     }
 
+    const abortGameBtn = document.getElementById("btn-host-abort-game");
+    if (abortGameBtn) {
+        abortGameBtn.addEventListener("click", () => {
+            if (!confirm("⚠️ Achtung: Willst du das laufende Spiel wirklich für ALLE Spieler abbrechen?")) return;
+            db.ref(`rooms/${currentRoomCode}`).remove().then(() => {
+                clearSession();
+                location.reload();
+            });
+        });
+    }
+
     const closeBtn = document.getElementById("btn-close-room");
-    if (closeBtn) closeBtn.addEventListener("click", () => db.ref(`rooms/${currentRoomCode}`).remove().then(() => location.reload()));
+    if (closeBtn) {
+        closeBtn.addEventListener("click", () => {
+            const roomRef = db.ref(`rooms/${currentRoomCode}`);
+            roomRef.onDisconnect().cancel().then(() => {
+                clearSession();
+                return roomRef.remove();
+            }).then(() => {
+                location.reload();
+            });
+        });
+    }
+
 }
 
 async function goToNextPhase(room) {
