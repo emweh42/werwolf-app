@@ -243,24 +243,27 @@ function renderHostGame() {
         if (!room || room.status === "lobby") return;
 
         const currentPlayers = room.players;
+        document.getElementById("game-room-code").textContent = currentRoomCode;
         title.textContent = phaseLabels[room.status] || room.status;
 
         // Prüfen, ob ein lebender Spieler die Verbindung verloren hat
         let disconnectHTML = "";
-        for (let id in currentPlayers) {
-            const p = currentPlayers[id];
-            if (p.alive && p.online === false) {
-                disconnectHTML += `
-                    <div style="background:#7f1d1d; border:2px solid #ef4444; padding:12px; border-radius:8px; margin-bottom:15px;">
-                        <p style="font-weight:bold; margin-bottom:8px;">⚠️ Verbindung zu ${p.name} abgebrochen!</p>
-                        ${p.claimable
-                            ? `<p style="color:#fde047; font-size:0.9rem; margin-bottom:8px;">🔓 Platz ist freigegeben – warte auf Wiedereinstieg...</p>`
-                            : `<button class="dc-claim-btn" data-id="${id}" style="background:#d97706; margin-bottom:6px; width:100%;">🔓 Platz zum Übernehmen freigeben</button>`
-                        }
-                        <button class="dc-kill-btn" data-id="${id}" style="background:#b91c1c; margin-bottom:6px; width:100%;">💀 ${p.name} eliminieren & weiterspielen</button>
-                        <button class="dc-abort-btn" style="background:#333; width:100%;">🛑 Ganzes Spiel beenden</button>
-                    </div>
-                `;
+        if (room.status !== "game_over") {
+            for (let id in currentPlayers) {
+                const p = currentPlayers[id];
+                if (p.alive && p.online === false) {
+                    disconnectHTML += `
+                        <div style="background:#7f1d1d; border:2px solid #ef4444; padding:12px; border-radius:8px; margin-bottom:15px;">
+                            <p style="font-weight:bold; margin-bottom:8px;">⚠️ Verbindung zu ${p.name} abgebrochen!</p>
+                            ${p.claimable
+                                ? `<p style="color:#fde047; font-size:0.9rem; margin-bottom:8px;">🔓 Platz ist freigegeben – warte auf Wiedereinstieg...</p>`
+                                : `<button class="dc-claim-btn" data-id="${id}" style="background:#d97706; margin-bottom:6px; width:100%;">🔓 Platz zum Übernehmen freigeben</button>`
+                            }
+                            <button class="dc-kill-btn" data-id="${id}" style="background:#b91c1c; margin-bottom:6px; width:100%;">💀 ${p.name} eliminieren & weiterspielen</button>
+                            <button class="dc-abort-btn" style="background:#333; width:100%;">🛑 Ganzes Spiel beenden</button>
+                        </div>
+                    `;
+                }
             }
         }
 
@@ -544,13 +547,17 @@ function resetRoomToLobby(room) {
 
     const resetPlayers = {};
     for (let id in room.players) {
-        resetPlayers[id] = {
-            name: room.players[id].name,
-            alive: true,
-            online: room.players[id].online !== false,
-            activeTab: room.players[id].activeTab || null
-        };
+        // Nur Spieler behalten, die noch online sind!
+        if (room.players[id].online !== false) {
+            resetPlayers[id] = {
+                name: room.players[id].name,
+                alive: true,
+                online: true,
+                activeTab: room.players[id].activeTab || null
+            };
+        }
     }
+
 
     db.ref(`rooms/${currentRoomCode}`).update({
         status: "lobby",

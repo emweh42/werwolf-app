@@ -226,6 +226,7 @@ function getTopBarHTML(me, players, settings, initialRoles) {
 async function renderPlayerScreen(room) {
     const content = document.getElementById("game-content");
     const title = document.getElementById("game-phase-title");
+    document.getElementById("game-room-code").textContent = currentRoomCode;
     const players = room.players;
     const me = players[myPlayerId];
 
@@ -380,8 +381,13 @@ function attachCommonEvents(room) {
     const exitEndBtn = document.getElementById("btn-player-exit-end");
     if (exitEndBtn) {
         exitEndBtn.addEventListener("click", () => {
-            clearSession();
-            location.reload();
+            const playerRef = db.ref(`rooms/${currentRoomCode}/players/${myPlayerId}`);
+            playerRef.onDisconnect().cancel().then(() => {
+                return playerRef.update({ online: false });
+            }).then(() => {
+                clearSession();
+                location.reload();
+            });
         });
     }
 }
