@@ -41,9 +41,15 @@ export function attachSeerEvents(roomCode) {
 }
 
 export function getHostSeerHTML(players, nightData) {
+    const seerAlive = Object.values(players).some((p) => p.alive && p.role === "Seherin");
+    if (!seerAlive) {
+        return `<p style="color:#f59e0b; margin-bottom:12px;">💀 Die Seherin ist bereits tot (Phantom-Runde zur Tarnung).</p>
+                <button id="btn-next-phase">Nächste Phase ➡️</button>`;
+    }
     const checkedId = nightData?.seerChecked;
     const statusText = checkedId
         ? `<p style="color:#4ade80; margin-bottom:12px;">✅ Seherin hat <strong>${players[checkedId]?.name}</strong> geprüft!</p>`
         : `<p style="color:#aaa; margin-bottom:12px;">⏳ Seherin wählt noch...</p>`;
     return statusText + `<button id="btn-next-phase">Nächste Phase ➡️</button>`;
 }
+

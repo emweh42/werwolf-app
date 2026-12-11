@@ -72,6 +72,11 @@ export function attachWitchEvents(roomCode, myPlayerId, settings = {}) {
 }
 
 export function getHostWitchHTML(players, nightData) {
+    const witchAlive = Object.values(players).some((p) => p.alive && p.role === "Hexe");
+    if (!witchAlive) {
+        return `<p style="color:#f59e0b; margin-bottom:12px;">💀 Die Hexe ist bereits tot (Phantom-Runde zur Tarnung).</p>
+                <button id="btn-next-phase">Nächste Phase ➡️</button>`;
+    }
     const night = nightData || {};
     let statusText = `<p style="color:#aaa; margin-bottom:12px;">⏳ Hexe überlegt noch...</p>`;
     if (night.witchDone) {
@@ -83,3 +88,4 @@ export function getHostWitchHTML(players, nightData) {
     }
     return statusText + `<button id="btn-next-phase">Nächste Phase ➡️</button>`;
 }
+

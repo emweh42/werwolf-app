@@ -45,7 +45,8 @@ export function resolveHunterShot(roomCode, room, checkWinCondition, startNight)
     if (targetId && players[targetId]?.alive) {
         players[targetId].alive = false;
         if (room.nextAfterHunter === "day") {
-            deadNames.push(`${players[targetId].name} (vom Jäger erschossen)`);
+            const roleInfo = room.settings?.revealRolesOnDeath ? `, ${players[targetId].role}` : "";
+            deadNames.push(`${players[targetId].name} (vom Jäger erschossen${roleInfo})`);
         }
     }
 
@@ -75,6 +76,6 @@ export function resolveHunterShot(roomCode, room, checkWinCondition, startNight)
             players: players,
             hunterTarget: null,
             dayCount: currentDay + 1
-        }).then(() => startNight(players));
+        }).then(() => startNight(players, room.settings));
     }
 }

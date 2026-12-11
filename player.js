@@ -165,13 +165,14 @@ function listenToRoom(roomCode) {
     });
 }
 
-function getTopBarHTML(me, players) {
+function getTopBarHTML(me, players, settings) {
     let playerListHTML = "";
     if (isPlayerListVisible) {
         playerListHTML = `<ul style="list-style:none; text-align:left; margin-top:10px; font-size:0.9rem;">`;
         for (let id in players) {
             const p = players[id];
-            playerListHTML += `<li style="padding:3px 0; color:${p.alive ? '#f5f5f5' : '#777'};">${p.alive ? "❤️" : "💀"} ${p.name}</li>`;
+            const roleInfo = (!p.alive && settings?.revealRolesOnDeath) ? ` (${p.role})` : "";
+            playerListHTML += `<li style="padding:3px 0; color:${p.alive ? '#f5f5f5' : '#777'};">${p.alive ? "❤️" : "💀"} ${p.name}${roleInfo}</li>`;
         }
         playerListHTML += `</ul>`;
         playerListHTML += `
@@ -201,7 +202,7 @@ async function renderPlayerScreen(room) {
     const players = room.players;
     const me = players[myPlayerId];
 
-    let bodyHTML = getTopBarHTML(me, players);
+    let bodyHTML = getTopBarHTML(me, players, room.settings);
 
     if (room.hostOnline === false && room.status !== "game_over") {
         bodyHTML += `

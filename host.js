@@ -146,23 +146,30 @@ function startGame() {
         const gameSettings = {
             seerMode: document.getElementById("setting-seer-mode").value,
             jesterIsEvil: document.getElementById("setting-jester-evil").checked,
-            witchOnePotionPerNight: document.getElementById("setting-witch-one-potion").checked
+            witchOnePotionPerNight: document.getElementById("setting-witch-one-potion").checked,
+            revealRolesOnDeath: document.getElementById("setting-reveal-roles").checked
         };
 
         db.ref(`rooms/${currentRoomCode}`).update({
             players: updatedPlayers,
             dayCount: 1,
             settings: gameSettings
-        }).then(() => startNight(updatedPlayers));
+        }).then(() => startNight(updatedPlayers, gameSettings));
     });
 }
 
-function startNight(players) {
+function startNight(players, settings = {}) {
     const phases = new Array();
+    const revealOnDeath = settings.revealRolesOnDeath === true;
+
     for (let roleName in ROLES_REGISTRY) {
         const phase = ROLES_REGISTRY[roleName].nightPhase;
-        const isAliveInGame = Object.values(players).some((p) => p.alive && p.role === roleName);
-        if (phase && isAliveInGame && !phases.includes(phase)) phases.push(phase);
+        // Wenn Rollen nicht aufgedeckt werden -> Phase läuft auch für tote Rollen weiter!
+        const shouldRunPhase = revealOnDeath
+            ? Object.values(players).some((p) => p.alive && p.role === roleName)
+            : Object.values(players).some((p) => p.role === roleName);
+
+        if (phase && shouldRunPhase && !phases.includes(phase)) phases.push(phase);
     }
     phases.push("morning_intro");
     phases.push("day");
@@ -281,8 +288,14 @@ function renderHostGame() {
         } else if (room.status === "morning_intro") {
             const night = room.nightData || {};
             const previewDeaths = new Array();
-            if (night.finalWolfTarget && !night.witchSaved) previewDeaths.push(currentPlayers[night.finalWolfTarget]?.name);
-            if (night.witchPoisonTarget) previewDeaths.push(currentPlayers[night.witchPoisonTarget]?.name);
+            const formatName = (p) => room.settings?.revealRolesOnDeath ? `${p.name} (${p.role})` : p.name;
+
+            if (night.finalWolfTarget && !night.witchSaved && currentPlayers[night.finalWolfTarget]) {
+                previewDeaths.push(formatName(currentPlayers[night.finalWolfTarget]));
+            }
+            if (night.witchPoisonTarget && currentPlayers[night.witchPoisonTarget]) {
+                previewDeaths.push(formatName(currentPlayers[night.witchPoisonTarget]));
+            }
 
             html += `<p style="color:#fde047; margin-bottom:8px;">🤫 <strong>Vorschau für dich als Erzähler:</strong></p>`;
             html += previewDeaths.length > 0
@@ -403,11 +416,12 @@ async function goToNextPhase(room) {
     const night = room.nightData || {};
     const deadNames = new Array();
     let hunterDied = false;
+    const formatName = (p) => room.settings?.revealRolesOnDeath ? `${p.name} (${p.role})` : p.name;
 
     for (const victimId of [night.finalWolfTarget, night.witchPoisonTarget]) {
         if (victimId && players[victimId]?.alive && !(victimId === night.finalWolfTarget && night.witchSaved)) {
             players[victimId].alive = false;
-            deadNames.push(players[victimId].name);
+            deadNames.push(formatName(players[victimId]));
             if (players[victimId].role === "Jäger") hunterDied = true;
         }
     }
@@ -445,7 +459,7 @@ async function handleDayVote(room, lynchedId) {
     if (winMessage) {
         db.ref(`rooms/${currentRoomCode}`).update({ players, status: "game_over", winnerMessage: winMessage });
     } else {
-        db.ref(`rooms/${currentRoomCode}`).update({ players, dayCount: currentDay + 1 }).then(() => startNight(players));
+        db.ref(`rooms/${currentRoomCode}`).update({ players, dayCount: currentDay + 1 }).then(() => startNight(players, room.settings));
     }
 }
 
