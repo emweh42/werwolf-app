@@ -154,6 +154,7 @@ function startNight(players) {
         const isAliveInGame = Object.values(players).some((p) => p.alive && p.role === roleName);
         if (phase && isAliveInGame && !phases.includes(phase)) phases.push(phase);
     }
+    phases.push("morning_intro");
     phases.push("day");
 
     db.ref(`rooms/${currentRoomCode}`).update({ status: phases[0], phaseQueue: phases, nightData: null });
@@ -204,6 +205,7 @@ function renderHostGame() {
         "day": "☀️ Tag (Geheime Wahl)",
         "day_reveal": "⚖️ Wahlergebnis & Urteil",
         "hunter_revenge": "🔫 Letzter Schuss des Jägers",
+        "morning_intro": "🌅 Das Dorf erwacht",
         "game_over": "🏆 Spielende"
     };
     for (let roleName in ROLES_REGISTRY) {
@@ -266,6 +268,18 @@ function renderHostGame() {
         } else if (room.status === "hunter_revenge") {
             const mod = await import("./roles/hunter.js");
             html += mod.getHostHunterHTML(currentPlayers, room);
+        } else if (room.status === "morning_intro") {
+            const night = room.nightData || {};
+            const previewDeaths = new Array();
+            if (night.finalWolfTarget && !night.witchSaved) previewDeaths.push(currentPlayers[night.finalWolfTarget]?.name);
+            if (night.witchPoisonTarget) previewDeaths.push(currentPlayers[night.witchPoisonTarget]?.name);
+
+            html += `<p style="color:#fde047; margin-bottom:8px;">🤫 <strong>Vorschau für dich als Erzähler:</strong></p>`;
+            html += previewDeaths.length > 0
+                ? `<p style="color:#e63946; margin-bottom:12px;">Opfer der Nacht: <strong>${previewDeaths.join(", ")}</strong></p>`
+                : `<p style="color:#4ade80; margin-bottom:12px;">Niemand ist gestorben!</p>`;
+            html += `<p style="font-size:0.85rem; color:#aaa; margin-bottom:12px;">Baue jetzt Spannung auf! Die Spieler sehen die Opfer noch nicht.</p>`;
+            html += `<button id="btn-next-phase">📢 Opfer verkünden & Tag starten ☀️</button>`;
         } else if (room.status === "day") {
             const deaths = room.lastNightDeaths || new Array();
             html += deaths.length > 0

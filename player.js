@@ -263,8 +263,14 @@ async function renderPlayerScreen(room) {
         return;
     }
 
-    // 4. Tag, Wahlergebnis & Spielende
-    if (room.status === "day") {
+    // 4. Morgen-Spannung, Tag, Wahlergebnis & Spielende
+    if (room.status === "morning_intro") {
+        title.textContent = "🌅 Der Morgen graut";
+        bodyHTML += `
+            <h2 style="margin: 15px 0;">👀 Das Dorf wacht auf!</h2>
+            <p style="color:#aaa;">Alle öffnen die Augen. Hört dem Erzähler gespannt zu, was heute Nacht geschehen ist...</p>
+        `;
+    } else if (room.status === "day") {
         title.textContent = "☀️ Tag (Geheime Wahl)";
         bodyHTML += getSecretDayVoteHTML(players, room.lastNightDeaths || [], room.dayVotes || {});
     } else if (room.status === "day_reveal") {
