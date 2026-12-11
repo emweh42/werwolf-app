@@ -131,6 +131,13 @@ function startGame() {
         if (playerIds.length < deck.length) return alert("Zu wenig Spieler für die gewählten Sonderrollen!");
 
         while (deck.length < playerIds.length) deck.push("Dorfbewohner");
+
+        // Start-Rollenverteilung für die Spieler-Übersicht zählen
+        const initialRoles = {};
+        deck.forEach((roleName) => {
+            initialRoles[roleName] = (initialRoles[roleName] || 0) + 1;
+        });
+
         deck = shuffleArray(deck);
 
         const updatedPlayers = {};
@@ -153,7 +160,8 @@ function startGame() {
         db.ref(`rooms/${currentRoomCode}`).update({
             players: updatedPlayers,
             dayCount: 1,
-            settings: gameSettings
+            settings: gameSettings,
+            initialRoles: initialRoles
         }).then(() => startNight(updatedPlayers, gameSettings));
     });
 }

@@ -165,7 +165,7 @@ function listenToRoom(roomCode) {
     });
 }
 
-function getTopBarHTML(me, players, settings) {
+function getTopBarHTML(me, players, settings, initialRoles) {
     let playerListHTML = "";
     if (isPlayerListVisible) {
         playerListHTML = `<ul style="list-style:none; text-align:left; margin-top:10px; font-size:0.9rem;">`;
@@ -175,6 +175,33 @@ function getTopBarHTML(me, players, settings) {
             playerListHTML += `<li style="padding:3px 0; color:${p.alive ? '#f5f5f5' : '#777'};">${p.alive ? "❤️" : "💀"} ${p.name}${roleInfo}</li>`;
         }
         playerListHTML += `</ul>`;
+
+        // NEU: Übersicht aller Rollen im Spiel (Werwölfe -> Dorfbewohner -> Sonderrollen, untereinander)
+        if (initialRoles) {
+            const roleNames = Object.keys(initialRoles).sort((a, b) => {
+                if (a === "Werwolf") return -1;
+                if (b === "Werwolf") return 1;
+                if (a === "Dorfbewohner") return -1;
+                if (b === "Dorfbewohner") return 1;
+                return a.localeCompare(b); // Restliche Sonderrollen alphabetisch
+            });
+
+            let rolesListHTML = "";
+            roleNames.forEach((roleName) => {
+                const count = initialRoles[roleName];
+                const icon = ROLES_REGISTRY[roleName]?.icon || "🧑‍🌾";
+                const label = (roleName === "Werwolf" && count > 1) ? "Werwölfe" : roleName;
+                rolesListHTML += `<div style="padding: 2px 0;">${icon} ${count} ${label}</div>`;
+            });
+
+            playerListHTML += `
+                <div style="border-top:1px solid #444; margin-top:8px; padding-top:8px; text-align:left; font-size:0.85rem; color:#ccc;">
+                    <strong style="display:block; margin-bottom:4px;">🎭 Rollen im Spiel:</strong>
+                    ${rolesListHTML}
+                </div>
+            `;
+        }
+
         playerListHTML += `
             <button id="btn-player-leave-game" style="background:#7f1d1d; color:#fca5a5; font-size:0.8rem; padding:8px; margin-top:10px; width:100%;">
                 🚪 Laufendes Spiel verlassen
@@ -189,7 +216,7 @@ function getTopBarHTML(me, players, settings) {
             </button>
             ${isRoleVisible ? `<p style="font-size:1.1rem;">Deine Rolle: <strong style="color:#e63946;">${me.role}</strong></p>` : ""}
             <button id="btn-toggle-players" style="background:#333; padding:8px; font-size:0.9rem;">
-                ${isPlayerListVisible ? "🔼 Spielerliste ausblenden" : "👥 Spielerliste anzeigen"}
+                ${isPlayerListVisible ? "🔼 Spielerliste ausblenden" : "👥 Spielerliste & Rollen anzeigen"}
             </button>
             ${playerListHTML}
         </div>
@@ -202,7 +229,7 @@ async function renderPlayerScreen(room) {
     const players = room.players;
     const me = players[myPlayerId];
 
-    let bodyHTML = getTopBarHTML(me, players, room.settings);
+    let bodyHTML = getTopBarHTML(me, players, room.settings, room.initialRoles);
 
     if (room.hostOnline === false && room.status !== "game_over") {
         bodyHTML += `
