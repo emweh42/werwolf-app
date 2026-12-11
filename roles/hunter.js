@@ -76,7 +76,7 @@ export function resolveHunterShot(roomCode, room, checkWinCondition, startNight)
             players: players,
             hunterTarget: null,
             dayCount: currentDay + 1
-        }).then(() => startNight(players, room.settings));
+        }).then(() => startNight(players, room.settings, currentDay + 1));
     }
 }
 

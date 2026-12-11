@@ -1,4 +1,13 @@
 export const ROLES_REGISTRY = {
+    "Amor": {
+        icon: "💘",
+        defaultCount: 0,
+        maxCount: 1,
+        nightPhase: "night_cupid",
+        phaseTitle: "💘 Amor erwacht",
+        firstNightOnly: true,
+        modulePath: "./roles/cupid.js"
+    },
     "Werwolf": {
         icon: "🐺",
         defaultCount: 1,

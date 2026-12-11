@@ -165,8 +165,14 @@ function listenToRoom(roomCode) {
     });
 }
 
-function getTopBarHTML(me, players, settings, initialRoles) {
+function getTopBarHTML(me, players, settings, initialRoles, lovers) {
     let playerListHTML = "";
+    let partnerHTML = "";
+    if (isRoleVisible && lovers && lovers.includes(myPlayerId)) {
+        const partnerId = lovers.find((id) => id !== myPlayerId);
+        const partnerName = players[partnerId]?.name || "?";
+        partnerHTML = `\n💘 Verliebt in: ${partnerName}`;
+    }
     if (isPlayerListVisible) {
         playerListHTML = `<ul style="list-style:none; text-align:left; margin-top:10px; font-size:0.9rem;">`;
         for (let id in players) {
@@ -214,7 +220,7 @@ function getTopBarHTML(me, players, settings, initialRoles) {
             <button id="btn-toggle-role" style="background:#333; padding:8px; font-size:0.9rem;">
                 ${isRoleVisible ? "🙈 Rolle verstecken" : "👁️ Meine Rolle anzeigen"}
             </button>
-            ${isRoleVisible ? `<p style="font-size:1.1rem;">Deine Rolle: <strong style="color:#e63946;">${me.role}</strong></p>` : ""}
+            ${isRoleVisible ? `<p style="font-size:1.1rem;">Deine Rolle: <strong style="color:#e63946;">${me.role}</strong>${partnerHTML}</p>` : ""}
             <button id="btn-toggle-players" style="background:#333; padding:8px; font-size:0.9rem;">
                 ${isPlayerListVisible ? "🔼 Spielerliste ausblenden" : "👥 Spielerliste & Rollen anzeigen"}
             </button>
@@ -230,7 +236,7 @@ async function renderPlayerScreen(room) {
     const players = room.players;
     const me = players[myPlayerId];
 
-    let bodyHTML = getTopBarHTML(me, players, room.settings, room.initialRoles);
+    let bodyHTML = getTopBarHTML(me, players, room.settings, room.initialRoles, room.lovers);
 
     if (room.hostOnline === false && room.status !== "game_over") {
         bodyHTML += `
@@ -261,6 +267,23 @@ async function renderPlayerScreen(room) {
         title.textContent = "💀 Ausgeschieden";
         bodyHTML += `<p style="color:#aaa;">Du bist ausgeschieden. Bitte verrate niemandem etwas!</p>`;
         if (room.status === "day_reveal") bodyHTML += buildVoteSummary(players, room.dayVotes, "📢 Wahlergebnis:");
+        content.innerHTML = bodyHTML;
+        attachCommonEvents(room);
+        return;
+    }
+
+    if (room.status === "night_lovers") {
+        title.textContent = "💘 Liebespaar-Check";
+        const lovers = room.lovers || [];
+        if (lovers.includes(myPlayerId)) {
+            const partnerId = lovers.find((id) => id !== myPlayerId);
+            bodyHTML += `<h2 style="color:#f472b6;margin:15px 0;">💘 Du bist verliebt!</h2>
+                         <p>Dein Partner ist: <strong>${players[partnerId]?.name}</strong></p>
+                         <p style="font-size:0.85rem;color:#aaa;margin-top:8px;">Ihr gewinnt nur noch gemeinsam zu zweit!</p>`;
+        } else {
+            bodyHTML += `<h2 style="margin:20px 0;">💤 Du bist nicht verliebt</h2>
+                         <p style="color:#aaa;">Schließe wieder die Augen und warte auf den Erzähler.</p>`;
+        }
         content.innerHTML = bodyHTML;
         attachCommonEvents(room);
         return;

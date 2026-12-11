@@ -185,23 +185,28 @@ function startGame() {
             players: updatedPlayers,
             dayCount: 1,
             settings: gameSettings,
-            initialRoles: initialRoles
-        }).then(() => startNight(updatedPlayers, gameSettings));
+            initialRoles: initialRoles,
+            lovers: null
+        }).then(() => startNight(updatedPlayers, gameSettings, 1));
     });
 }
 
-export function startNight(players, settings = {}) {
+export function startNight(players, settings = {}, dayCount = 1) {
     const phases = new Array();
     const revealOnDeath = settings.revealRolesOnDeath === true;
 
     for (let roleName in ROLES_REGISTRY) {
-        const phase = ROLES_REGISTRY[roleName].nightPhase;
-        // Wenn Rollen nicht aufgedeckt werden -> Phase läuft auch für tote Rollen weiter!
+        const cfg = ROLES_REGISTRY[roleName];
+        if (cfg.firstNightOnly && dayCount > 1) continue;
+
         const shouldRunPhase = revealOnDeath
             ? Object.values(players).some((p) => p.alive && p.role === roleName)
             : Object.values(players).some((p) => p.role === roleName);
 
-        if (phase && shouldRunPhase && !phases.includes(phase)) phases.push(phase);
+        if (cfg.nightPhase && shouldRunPhase && !phases.includes(cfg.nightPhase)) {
+            phases.push(cfg.nightPhase);
+            if (cfg.nightPhase === "night_cupid") phases.push("night_lovers");
+        }
     }
     phases.push("morning_intro");
     phases.push("day");

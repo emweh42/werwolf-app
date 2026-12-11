@@ -12,6 +12,7 @@ export function saveHistorySnapshot(roomCode, room) {
         dayVotes: room.dayVotes || null,
         lastNightDeaths: room.lastNightDeaths || null,
         winnerMessage: room.winnerMessage || null,
+        lovers: room.lovers || null,
         hunterTarget: room.hunterTarget || null,
         nextAfterHunter: room.nextAfterHunter || null
     };

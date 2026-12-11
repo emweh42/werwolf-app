@@ -27,7 +27,7 @@ function attachDisconnectEvents(room) {
             updatedPlayers[id].alive = false;
             updatedPlayers[id].online = true;
 
-            const winMessage = checkWinCondition(updatedPlayers);
+            const winMessage = checkWinCondition(updatedPlayers, room.lovers);
             if (winMessage) {
                 db.ref(`rooms/${currentRoomCode}`).update({ players: updatedPlayers, status: "game_over", winnerMessage: winMessage });
             } else {
@@ -55,6 +55,7 @@ function renderHostGame() {
         "day": "☀️ Tag (Geheime Wahl)",
         "day_reveal": "⚖️ Wahlergebnis & Urteil",
         "hunter_revenge": "🔫 Letzter Schuss des Jägers",
+        "night_lovers": "💘 Liebespaar-Check",
         "morning_intro": "🌅 Das Dorf erwacht",
         "game_over": "🏆 Spielende"
     };
@@ -117,6 +118,12 @@ function renderHostGame() {
         } else if (room.status === "night_witch") {
             const mod = await import("./roles/witch.js");
             html += mod.renderHost(room);
+        } else if (room.status === "night_cupid") {
+            const mod = await import("./roles/cupid.js");
+            html += mod.renderHost(room);
+        } else if (room.status === "night_lovers") {
+            html += `<p style="color:#f472b6;margin-bottom:12px;">👀 Sage allen, sie sollen kurz aufs Handy schauen und die Augen wieder schließen.</p>`;
+            html += `<button id="btn-next-phase">Weiter ➡️</button>`;
         } else if (room.status === "hunter_revenge") {
             const mod = await import("./roles/hunter.js");
             html += mod.renderHost(room);
@@ -267,81 +274,116 @@ function attachCommonHostEvents(room) {
 }
 
 async function goToNextPhase(room) {
-    const queue = room.phaseQueue || new Array();
-    const nextStatus = queue[queue.indexOf(room.status) + 1] || "day";
-    if (nextStatus !== "day") return db.ref(`rooms/${currentRoomCode}`).update({ status: nextStatus });
+    const queue = room.phaseQueue || [];
+    const nextStep = queue[queue.indexOf(room.status) + 1] || "day";
+    if (nextStep !== "day") return db.ref(`rooms/${currentRoomCode}`).update({ status: nextStep });
 
-    const players = { ...room.players };
-    const night = room.nightData || {};
-    const deadNames = new Array();
-    let hunterDied = false;
-    const formatName = (p) => room.settings?.revealRolesOnDeath ? `${p.name} (${p.role})` : p.name;
+    const roster = { ...room.players };
+    const nightInfo = room.nightData || {};
+    const fallen = [];
+    let hunterLost = false;
+    const labelPerson = (p) => room.settings?.revealRolesOnDeath ? `${p.name} (${p.role})` : p.name;
 
-    for (const victimId of [night.finalWolfTarget, night.witchPoisonTarget]) {
-        if (victimId && players[victimId]?.alive && !(victimId === night.finalWolfTarget && night.witchSaved)) {
-            players[victimId].alive = false;
-            deadNames.push(formatName(players[victimId]));
-            if (players[victimId].role === "Jäger") hunterDied = true;
+    for (const targetId of [nightInfo.finalWolfTarget, nightInfo.witchPoisonTarget]) {
+        if (targetId && roster[targetId]?.alive && !(targetId === nightInfo.finalWolfTarget && nightInfo.witchSaved)) {
+            roster[targetId].alive = false;
+            fallen.push(labelPerson(roster[targetId]));
+            if (roster[targetId].role === "Jäger") hunterLost = true;
         }
     }
 
-    if (hunterDied) {
-        return db.ref(`rooms/${currentRoomCode}`).update({ players, lastNightDeaths: deadNames, hunterTarget: null, nextAfterHunter: "day", status: "hunter_revenge" });
+    const grief = applyHeartbreak(roster, room.lovers, room.settings);
+    if (grief) {
+        fallen.push(grief.nameText);
+        if (grief.isHunter) hunterLost = true;
     }
 
-    const winMessage = checkWinCondition(players);
-    db.ref(`rooms/${currentRoomCode}`).update({ players, lastNightDeaths: deadNames, dayVotes: null, status: winMessage ? "game_over" : "day", winnerMessage: winMessage || null });
+    if (hunterLost) {
+        return db.ref(`rooms/${currentRoomCode}`).update({
+            players: roster,
+            lastNightDeaths: fallen,
+            hunterTarget: null,
+            nextAfterHunter: "day",
+            status: "hunter_revenge"
+        });
+    }
+
+    const victoryText = checkWinCondition(roster, room.lovers);
+    db.ref(`rooms/${currentRoomCode}`).update({
+        players: roster,
+        lastNightDeaths: fallen,
+        dayVotes: null,
+        status: victoryText ? "game_over" : "day",
+        winnerMessage: victoryText || null
+    });
 }
 
-async function handleDayVote(room, lynchedId) {
-    const players = { ...room.players };
-    const currentDay = room.dayCount || 1;
 
-    // Narr-Prüfung nur nachladen, wenn überhaupt ein Narr mitspielt!
-    if (Object.values(players).some((p) => p.role === "Narr")) {
+async function handleDayVote(room, targetId) {
+    const roster = { ...room.players };
+    const dayNum = room.dayCount || 1;
+
+    if (Object.values(roster).some((p) => p.role === "Narr")) {
         const mod = await import("./roles/jester.js");
-        const jesterWin = mod.checkJesterWin(players, lynchedId, currentDay);
-        if (jesterWin) return db.ref(`rooms/${currentRoomCode}`).update({ players, status: "game_over", winnerMessage: jesterWin });
+        const jesterMsg = mod.checkJesterWin(roster, targetId, dayNum);
+        if (jesterMsg) return db.ref(`rooms/${currentRoomCode}`).update({ players: roster, status: "game_over", winnerMessage: jesterMsg });
     }
 
-    let hunterDied = false;
-    if (lynchedId && players[lynchedId]) {
-        players[lynchedId].alive = false;
-        if (players[lynchedId].role === "Jäger") hunterDied = true;
+    let hunterLost = false;
+    if (targetId && roster[targetId]) {
+        roster[targetId].alive = false;
+        if (roster[targetId].role === "Jäger") hunterLost = true;
     }
 
-    if (hunterDied) {
-        return db.ref(`rooms/${currentRoomCode}`).update({ players, hunterTarget: null, nextAfterHunter: "next_night", status: "hunter_revenge" });
+    const grief = applyHeartbreak(roster, room.lovers, room.settings);
+    if (grief && grief.isHunter) hunterLost = true;
+
+    if (hunterLost) {
+        return db.ref(`rooms/${currentRoomCode}`).update({ players: roster, hunterTarget: null, nextAfterHunter: "next_night", status: "hunter_revenge" });
     }
 
-    const winMessage = checkWinCondition(players);
-    if (winMessage) {
-        db.ref(`rooms/${currentRoomCode}`).update({ players, status: "game_over", winnerMessage: winMessage });
+    const victoryText = checkWinCondition(roster, room.lovers);
+    if (victoryText) {
+        db.ref(`rooms/${currentRoomCode}`).update({ players: roster, status: "game_over", winnerMessage: victoryText });
     } else {
-        db.ref(`rooms/${currentRoomCode}`).update({ players, dayCount: currentDay + 1 }).then(() => startNight(players, room.settings));
+        db.ref(`rooms/${currentRoomCode}`).update({ players: roster, dayCount: dayNum + 1 }).then(() => startNight(roster, room.settings, dayNum + 1));
     }
 }
 
-function checkWinCondition(players) {
-    const livingPlayers = Object.values(players).filter((p) => p.alive);
 
-    // 1. Niemand hat überlebt -> Unentschieden / Niemand gewinnt!
-    if (livingPlayers.length === 0) {
-        return "💀 Niemand gewinnt! Alle Bewohner und Werwölfe sind gefallen.";
+function applyHeartbreak(roster, pair, opts) {
+    if (!pair || pair.length !== 2) return null;
+    const [firstId, secondId] = pair;
+    const first = roster[firstId];
+    const second = roster[secondId];
+    if (!first || !second) return null;
+
+    let partner = null;
+    if (!first.alive && second.alive) partner = second;
+    if (!second.alive && first.alive) partner = first;
+
+    if (partner) {
+        partner.alive = false;
+        const extra = opts?.revealRolesOnDeath ? `, ${partner.role}` : "";
+        return { nameText: `${partner.name} (aus Liebeskummer gestorben${extra})`, isHunter: partner.role === "Jäger" };
+    }
+    return null;
+}
+
+function checkWinCondition(roster, pair) {
+    const survivors = Object.values(roster).filter((p) => p.alive);
+    if (survivors.length === 0) return "💀 Niemand gewinnt! Alle Bewohner und Werwölfe sind gefallen.";
+
+    const survivorIds = Object.keys(roster).filter((id) => roster[id].alive);
+    if (survivorIds.length === 2 && pair && pair.length === 2) {
+        if (survivorIds.includes(pair[0]) && survivorIds.includes(pair[1])) {
+            return "💘 Das Liebespaar gewinnt gemeinsam!";
+        }
     }
 
-    const livingWolves = livingPlayers.filter((p) => p.role === "Werwolf").length;
-
-    // 2. Alle Werwölfe tot -> Dorf gewinnt
-    if (livingWolves === 0) {
-        return "🎉 Das Dorf gewinnt! Alle Werwölfe wurden besiegt.";
-    }
-
-    // 3. Alle Dorfbewohner/Sonderrollen tot -> Werwölfe gewinnen
-    if (livingPlayers.length - livingWolves === 0) {
-        return "🐺 Die Werwölfe gewinnen! Alle Dorfbewohner wurden ausgelöscht.";
-    }
-
+    const wolvesLeft = survivors.filter((p) => p.role === "Werwolf").length;
+    if (wolvesLeft === 0) return "🎉 Das Dorf gewinnt! Alle Werwölfe wurden besiegt.";
+    if (survivors.length - wolvesLeft === 0) return "🐺 Die Werwölfe gewinnen! Alle Dorfbewohner wurden ausgelöscht.";
     return null;
 }
 
@@ -374,6 +416,7 @@ function resetRoomToLobby(room) {
         lastNightDeaths: null,
         winnerMessage: null,
         hunterTarget: null,
+        lovers: null,
         nextAfterHunter: null,
         history: null
     }).then(() => {
