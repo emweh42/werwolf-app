@@ -143,7 +143,17 @@ function startGame() {
             }
         });
 
-        db.ref(`rooms/${currentRoomCode}`).update({ players: updatedPlayers, dayCount: 1 }).then(() => startNight(updatedPlayers));
+        const gameSettings = {
+            seerMode: document.getElementById("setting-seer-mode").value,
+            jesterIsEvil: document.getElementById("setting-jester-evil").checked,
+            witchOnePotionPerNight: document.getElementById("setting-witch-one-potion").checked
+        };
+
+        db.ref(`rooms/${currentRoomCode}`).update({
+            players: updatedPlayers,
+            dayCount: 1,
+            settings: gameSettings
+        }).then(() => startNight(updatedPlayers));
     });
 }
 

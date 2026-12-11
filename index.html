@@ -50,6 +50,23 @@
             <p style="font-size: 0.85rem; color: #aaa;">Der Rest wird automatisch Dorfbewohner.</p>
         </div>
 
+        <div class="card" style="text-align: left;">
+            <h3 style="text-align: center; margin-bottom: 6px;">⚙️ Spielregeln</h3>
+            <label style="font-size: 0.9rem;">🔮 Seherin sieht:</label>
+            <select id="setting-seer-mode" style="padding: 10px; border-radius: 8px; background: #2c2c2c; color: white; border: 1px solid #333;">
+                <option value="alignment" selected>Gesinnung (Gut / Böse)</option>
+                <option value="role">Exakte Rolle</option>
+            </select>
+            <label style="display: flex; align-items: center; gap: 8px; font-size: 0.9rem; margin-top: 6px; cursor: pointer;">
+                <input type="checkbox" id="setting-jester-evil" checked style="width: auto;">
+                <span>🤡 Narr gilt als „Böse“ (an Tag 1)</span>
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px; font-size: 0.9rem; margin-top: 4px; cursor: pointer;">
+                <input type="checkbox" id="setting-witch-one-potion" checked style="width: auto;">
+                <span>🧪 Hexe darf nur 1 Trank pro Nacht nutzen</span>
+            </label>
+        </div>
+
         <button id="btn-start-game">Spiel starten</button>
         <button id="btn-host-leave-lobby" style="background-color:#333; font-size:0.9rem;">🚪 Lobby schließen & Zurück</button>
 
@@ -65,7 +82,7 @@
         </div>
 
         <button id="btn-player-leave-lobby" style="background-color:#333; font-size:0.9rem;">🚪 Warteraum verlassen</button>
-        
+
     </div>
 
     <!-- 4. SPIELBILDSCHIRM (Für Host und Spieler) -->

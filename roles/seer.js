@@ -1,11 +1,24 @@
 import { db } from "../firebase-config.js";
 
-export function getSeerHTML(players, checkedId, myPlayerId) {
+export function getSeerHTML(players, checkedId, myPlayerId, settings = {}) {
     let html = `<p style="color:#4cc9f0; font-weight:bold;">🔮 Seherin</p>`;
     if (checkedId && players[checkedId]) {
+        const target = players[checkedId];
+        let visionText = "";
+
+        if (settings.seerMode === "role") {
+            visionText = `${target.name} ist: ${target.role}`;
+        } else {
+            // Gesinnung prüfen (Werwolf ist immer böse; Narr nur, wenn aktiviert und noch Narr)
+            const isEvil = target.role === "Werwolf" || (target.role === "Narr" && settings.jesterIsEvil);
+            visionText = isEvil
+                ? `${target.name} ist: <span style="color:#e63946;">😈 BÖSE</span>`
+                : `${target.name} ist: <span style="color:#4ade80;">😇 GUT</span>`;
+        }
+
         return html + `
             <p style="margin-top:15px;">Deine Vision zeigt:</p>
-            <h3 style="color:#4cc9f0; margin:10px 0;">${players[checkedId].name} ist: ${players[checkedId].role}</h3>
+            <h3 style="color:#4cc9f0; margin:10px 0;">${visionText}</h3>
             <p style="font-size:0.85rem; color:#aaa;">Warte auf den Erzähler...</p>
         `;
     }

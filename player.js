@@ -248,13 +248,13 @@ async function renderPlayerScreen(room) {
                 attachCommonEvents(room);
                 mod.attachWolfEvents(currentRoomCode, myPlayerId);
             } else if (me.role === "Seherin") {
-                content.innerHTML = bodyHTML + mod.getSeerHTML(players, room.nightData?.seerChecked, myPlayerId);
+                content.innerHTML = bodyHTML + mod.getSeerHTML(players, room.nightData?.seerChecked, myPlayerId, room.settings);
                 attachCommonEvents(room);
                 mod.attachSeerEvents(currentRoomCode);
             } else if (me.role === "Hexe") {
-                content.innerHTML = bodyHTML + mod.getWitchHTML(players, me, room.nightData || {}, myPlayerId);
+                content.innerHTML = bodyHTML + mod.getWitchHTML(players, me, room.nightData || {}, myPlayerId, room.settings);
                 attachCommonEvents(room);
-                mod.attachWitchEvents(currentRoomCode, myPlayerId);
+                mod.attachWitchEvents(currentRoomCode, myPlayerId, room.settings);
             }
         } else {
             content.innerHTML = bodyHTML + `<h2 style="margin:20px 0;">😴 Du schläfst...</h2><p style="color:#aaa;">Schließe die Augen und warte auf den Erzähler.</p>`;
