@@ -66,16 +66,39 @@ export function setupHostPresence(roomCode) {
 function renderRoleSelector() {
     const container = document.getElementById("role-selection-container");
     container.innerHTML = "";
+
     for (let roleName in ROLES_REGISTRY) {
         const cfg = ROLES_REGISTRY[roleName];
         const row = document.createElement("div");
         row.className = "role-row";
         row.innerHTML = `
             <span>${cfg.icon} ${roleName}:</span>
-            <input type="number" class="role-count-input" data-role="${roleName}" value="${cfg.defaultCount}" min="0" max="${cfg.maxCount}">
+            <div class="role-controls">
+                <button type="button" class="role-btn btn-minus" data-role="${roleName}">-</button>
+                <span class="role-val" data-role="${roleName}" data-min="${cfg.minCount || 0}" data-max="${cfg.maxCount}">${cfg.defaultCount}</span>
+                <button type="button" class="role-btn btn-plus" data-role="${roleName}">+</button>
+            </div>
         `;
         container.appendChild(row);
     }
+
+    container.querySelectorAll(".btn-minus").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const span = container.querySelector(`.role-val[data-role="${btn.getAttribute("data-role")}"]`);
+            const min = parseInt(span.getAttribute("data-min")) || 0;
+            const val = parseInt(span.textContent);
+            if (val > min) span.textContent = val - 1;
+        });
+    });
+
+    container.querySelectorAll(".btn-plus").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const span = container.querySelector(`.role-val[data-role="${btn.getAttribute("data-role")}"]`);
+            const max = parseInt(span.getAttribute("data-max"));
+            const val = parseInt(span.textContent);
+            if (val < max) span.textContent = val + 1;
+        });
+    });
 }
 
 function createRoom() {
@@ -118,9 +141,9 @@ function listenForPlayers(roomCode) {
 
 function startGame() {
     let deck = new Array();
-    document.querySelectorAll(".role-count-input").forEach((input) => {
-        const roleName = input.getAttribute("data-role");
-        const count = parseInt(input.value) || 0;
+    document.querySelectorAll(".role-val").forEach((span) => {
+        const roleName = span.getAttribute("data-role");
+        const count = parseInt(span.textContent) || 0;
         for (let i = 0; i < count; i++) deck.push(roleName);
     });
 
