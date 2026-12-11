@@ -14,7 +14,10 @@ export function setupPlayer() {
     document.getElementById("btn-join-game").addEventListener("click", joinRoom);
     document.getElementById("btn-player-leave-lobby").addEventListener("click", () => {
         if (!confirm("Möchtest du den Warteraum wirklich verlassen?")) return;
-        db.ref(`rooms/${currentRoomCode}/players/${myPlayerId}`).remove().then(() => {
+        const playerRef = db.ref(`rooms/${currentRoomCode}/players/${myPlayerId}`);
+        playerRef.onDisconnect().cancel().then(() => {
+            return playerRef.remove();
+        }).then(() => {
             clearSession();
             location.reload();
         });
@@ -123,14 +126,15 @@ function joinRoom() {
         myPlayerId = newPlayerRef.key;
         currentRoomCode = roomCode;
         saveSession({ role: "player", roomCode: roomCode, playerId: myPlayerId });
-        setupPresence(roomCode, myPlayerId);
 
         newPlayerRef.set({ name: playerName, alive: true, online: true }).then(() => {
+            setupPresence(roomCode, myPlayerId); // Erst NACH dem Speichern des Namens starten!
             document.getElementById("display-player-name").textContent = playerName;
             document.getElementById("player-room-code").textContent = roomCode;
             showScreen("player-lobby-screen");
             listenToRoom(roomCode);
         });
+
     });
 }
 

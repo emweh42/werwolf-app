@@ -100,9 +100,14 @@ function listenForPlayers(roomCode) {
         listEl.innerHTML = "";
         let count = 0;
         snapshot.forEach((child) => {
+            const p = child.val();
+            if (!p || !p.name) {
+                child.ref.remove(); // Geister-Eintrag ohne Namen sofort löschen
+                return;
+            }
             count++;
             const li = document.createElement("li");
-            li.textContent = "👤 " + child.val().name;
+            li.textContent = "👤 " + p.name;
             li.style.padding = "6px 0";
             listEl.appendChild(li);
         });
