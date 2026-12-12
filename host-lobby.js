@@ -187,30 +187,39 @@ function startGame() {
             settings: gameSettings,
             initialRoles: initialRoles,
             lovers: null
-        }).then(() => startNight(updatedPlayers, gameSettings, 1));
+        }).then(() => {
+            return startNight(currentRoomCode, updatedPlayers, gameSettings, 1);
+        }).then(() => {
+        startHostGame(currentRoomCode);
+        });
     });
 }
 
-export function startNight(players, settings = {}, dayCount = 1) {
-    const phases = new Array();
-    const revealOnDeath = settings.revealRolesOnDeath === true;
+export function startNight(roomCode, players, settings = {}, dayCount = 1) {
+    const activeCode = roomCode || currentRoomCode;
+    const phases = [];
+    const revealOnDeath = settings?.revealRolesOnDeath === true;
 
-    for (let roleName in ROLES_REGISTRY) {
+    for (const roleName in ROLES_REGISTRY) {
         const cfg = ROLES_REGISTRY[roleName];
+        if (!cfg.nightPhase) continue;
         if (cfg.firstNightOnly && dayCount > 1) continue;
 
-        const shouldRunPhase = revealOnDeath
+        const roleExists = revealOnDeath
             ? Object.values(players).some((p) => p.alive && p.role === roleName)
             : Object.values(players).some((p) => p.role === roleName);
 
-        if (cfg.nightPhase && shouldRunPhase && !phases.includes(cfg.nightPhase)) {
+        if (roleExists && !phases.includes(cfg.nightPhase)) {
             phases.push(cfg.nightPhase);
             if (cfg.nightPhase === "night_cupid") phases.push("night_lovers");
         }
     }
-    phases.push("morning_intro");
-    phases.push("day");
 
-    db.ref(`rooms/${currentRoomCode}`).update({ status: phases[0], phaseQueue: phases, nightData: null });
-    startHostGame(currentRoomCode);
+    phases.push("morning_intro", "day");
+
+    return db.ref(`rooms/${activeCode}`).update({
+        status: phases[0],
+        phaseQueue: phases,
+        nightData: null
+    });
 }

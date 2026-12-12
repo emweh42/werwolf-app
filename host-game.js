@@ -9,8 +9,10 @@ let currentRoomCode = null;
 export function startHostGame(roomCode) {
     currentRoomCode = roomCode;
     showScreen("game-screen");
+    db.ref(`rooms/${currentRoomCode}`).off();
     renderHostGame();
 }
+
 
 function attachDisconnectEvents(room) {
     document.querySelectorAll(".dc-claim-btn").forEach((btn) => {
@@ -193,6 +195,7 @@ function attachCommonHostEvents(room) {
     const nextBtn = document.getElementById("btn-next-phase");
     if (nextBtn) {
         nextBtn.addEventListener("click", () => {
+            nextBtn.disabled = true;
             saveHistorySnapshot(currentRoomCode, room).then(() => goToNextPhase(room));
         });
     }
@@ -347,7 +350,10 @@ async function handleDayVote(room, targetId) {
     if (victoryText) {
         db.ref(`rooms/${currentRoomCode}`).update({ players: roster, status: "game_over", winnerMessage: victoryText });
     } else {
-        db.ref(`rooms/${currentRoomCode}`).update({ players: roster, dayCount: dayNum + 1 }).then(() => startNight(roster, room.settings, dayNum + 1));
+        db.ref(`rooms/${currentRoomCode}`).update({
+            players: roster,
+            dayCount: dayNum + 1
+        }).then(() => startNight(currentRoomCode, roster, room.settings, dayNum + 1));
     }
 }
 
