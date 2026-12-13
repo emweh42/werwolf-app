@@ -80,7 +80,10 @@ function joinRoom() {
 
     db.ref("rooms/" + roomCode).once("value").then((snapshot) => {
         const room = snapshot.val();
-        if (!room) return alert("Diesen Raum-Code gibt es nicht!");
+        if (!room || !room.status) {
+            if (room) db.ref("rooms/" + roomCode).remove();
+            return alert("Diesen Raum-Code gibt es nicht!");
+        }
 
         // Ist der Host gerade getrennt? Dann Wiedereinstieg als Host anbieten!
         if (room.hostOnline === false) {
@@ -139,12 +142,15 @@ function joinRoom() {
 }
 
 function listenToRoom(roomCode) {
+    db.ref(`rooms/${roomCode}`).off();
     db.ref(`rooms/${roomCode}`).on("value", (snapshot) => {
         const room = snapshot.val();
         if (!room) {
-            alert("Der Spielleiter hat den Raum geschlossen.");
-            clearSession();
-            location.reload();
+            db.ref(`rooms/${roomCode}/players/${myPlayerId}`).onDisconnect().cancel().finally(() => {
+                alert("Der Spielleiter hat den Raum geschlossen.");
+                clearSession();
+                location.reload();
+            });
             return;
         }
 

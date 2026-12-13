@@ -14,7 +14,9 @@ export function saveHistorySnapshot(roomCode, room) {
         winnerMessage: room.winnerMessage ?? null,
         lovers: room.lovers ?? null,
         hunterTarget: room.hunterTarget ?? null,
-        nextAfterHunter: room.nextAfterHunter ?? null
+        nextAfterHunter: room.nextAfterHunter ?? null,
+        settings: room.settings ?? null,
+        initialRoles: room.initialRoles ?? null
     };
 
     const cleanSnapshot = JSON.parse(JSON.stringify(snapshot));

@@ -44,9 +44,12 @@ export function reconnectHost(roomCode) {
 export function setupHostPresence(roomCode) {
     const roomRef = db.ref(`rooms/${roomCode}`);
 
-    db.ref(".info/connected").on("value", (snap) => {
+    db.ref(".info/connected").on("value", async (snap) => {
         if (snap.val() === true) {
-            roomRef.onDisconnect().update({ hostOnline: false });
+            const currentSnap = await roomRef.once("value");
+            const isLobby = currentSnap.val()?.status === "lobby";
+            await roomRef.onDisconnect().cancel();
+            isLobby ? roomRef.onDisconnect().remove() : roomRef.onDisconnect().update({ hostOnline: false });
             roomRef.update({ hostOnline: true, hostTabToken: hostTabToken });
         }
     });
@@ -188,6 +191,7 @@ function startGame() {
             initialRoles: initialRoles,
             lovers: null
         }).then(() => {
+            setupHostPresence(currentRoomCode);
             return startNight(currentRoomCode, updatedPlayers, gameSettings, 1);
         }).then(() => {
         startHostGame(currentRoomCode);

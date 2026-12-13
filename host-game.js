@@ -141,6 +141,19 @@ function renderHostGame() {
             if (night.witchPoisonTarget && currentPlayers[night.witchPoisonTarget]) {
                 previewDeaths.push(formatName(currentPlayers[night.witchPoisonTarget]));
             }
+            const victimIds = [];
+            if (night.finalWolfTarget && !night.witchSaved) victimIds.push(night.finalWolfTarget);
+            if (night.witchPoisonTarget) victimIds.push(night.witchPoisonTarget);
+
+            if (room.lovers?.length === 2) {
+                const [a, b] = room.lovers;
+                if (victimIds.includes(a) && !victimIds.includes(b) && currentPlayers[b]?.alive) {
+                    previewDeaths.push(formatName(currentPlayers[b]) + " (Liebeskummer)");
+                } else if (victimIds.includes(b) && !victimIds.includes(a) && currentPlayers[a]?.alive) {
+                    previewDeaths.push(formatName(currentPlayers[a]) + " (Liebeskummer)");
+                }
+            }
+
 
             html += `<p style="color:#fde047; margin-bottom:8px;">🤫 <strong>Vorschau für dich als Erzähler:</strong></p>`;
             html += previewDeaths.length > 0
@@ -378,19 +391,17 @@ export function applyHeartbreak(roster, pair, opts) {
 }
 
 function checkWinCondition(roster, pair) {
-    const survivors = Object.values(roster).filter((p) => p.alive);
-    if (survivors.length === 0) return "💀 Niemand gewinnt! Alle Bewohner und Werwölfe sind gefallen.";
+    const aliveEntries = Object.entries(roster).filter(([_, p]) => p.alive);
+    if (aliveEntries.length === 0) return "💀 Niemand gewinnt!";
 
-    const survivorIds = Object.keys(roster).filter((id) => roster[id].alive);
-    if (survivorIds.length === 2 && pair && pair.length === 2) {
-        if (survivorIds.includes(pair[0]) && survivorIds.includes(pair[1])) {
-            return "💘 Das Liebespaar gewinnt gemeinsam!";
-        }
+    const aliveIds = aliveEntries.map(([id]) => id);
+    if (aliveIds.length === 2 && pair?.length === 2 && aliveIds.every((id) => pair.includes(id))) {
+        return "💘 Das Liebespaar gewinnt gemeinsam!";
     }
 
-    const wolvesLeft = survivors.filter((p) => p.role === "Werwolf").length;
-    if (wolvesLeft === 0) return "🎉 Das Dorf gewinnt! Alle Werwölfe wurden besiegt.";
-    if (survivors.length - wolvesLeft === 0) return "🐺 Die Werwölfe gewinnen! Alle Dorfbewohner wurden ausgelöscht.";
+    const wolves = aliveEntries.filter(([_, p]) => p.role === "Werwolf").length;
+    if (wolves === 0) return "🎉 Das Dorf gewinnt!";
+    if (aliveEntries.length - wolves <= wolves) return "🐺 Die Werwölfe gewinnen!";
     return null;
 }
 
