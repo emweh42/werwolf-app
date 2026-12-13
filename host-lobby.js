@@ -121,20 +121,22 @@ function createRoom() {
 export function listenForPlayers(roomCode) {
     const listEl = document.getElementById("host-player-list");
     const countEl = document.getElementById("player-count");
-
     db.ref(`rooms/${roomCode}/players`).on("value", (snapshot) => {
         listEl.innerHTML = "";
         let count = 0;
         snapshot.forEach((child) => {
             const p = child.val();
             if (!p || !p.name) {
-                child.ref.remove(); // Geister-Eintrag ohne Namen sofort löschen
+                child.ref.remove();
                 return;
             }
             count++;
             const li = document.createElement("li");
-            li.textContent = "👤 " + p.name;
-            li.style.padding = "6px 0";
+            li.style.cssText = "padding:6px 0; display:flex; justify-content:space-between; align-items:center;";
+            li.innerHTML = `<span>👤 ${p.name}</span><button type="button" class="kick-lobby-btn" style="width:auto; padding:4px 10px; margin:0; background:#7f1d1d; font-size:0.8rem;">❌</button>`;
+            li.querySelector(".kick-lobby-btn").addEventListener("click", () => {
+                if (confirm(`"${p.name}" wirklich aus der Lobby entfernen?`)) child.ref.remove();
+            });
             listEl.appendChild(li);
         });
         countEl.textContent = count;

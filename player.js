@@ -51,10 +51,17 @@ export function reconnectPlayer(roomCode, playerId) {
 // Überwacht die Live-Verbindung des Spielers mit Firebase
 function setupPresence(roomCode, playerId) {
     const playerRef = db.ref(`rooms/${roomCode}/players/${playerId}`);
+    playerRef.child("activeTab").off();
 
-    db.ref(".info/connected").on("value", (snap) => {
+    db.ref(".info/connected").on("value", async (snap) => {
         if (snap.val() === true) {
-            playerRef.onDisconnect().update({ online: false });
+            const roomSnap = await db.ref(`rooms/${roomCode}/status`).once("value");
+            await playerRef.onDisconnect().cancel();
+            if (roomSnap.val() === "lobby") {
+                playerRef.onDisconnect().remove();
+            } else {
+                playerRef.onDisconnect().update({ online: false });
+            }
             playerRef.update({ online: true, claimable: false, activeTab: myTabToken });
         }
     });
@@ -111,13 +118,14 @@ function joinRoom() {
             myPlayerId = claimedId;
             currentRoomCode = roomCode;
             saveSession({ role: "player", roomCode: roomCode, playerId: myPlayerId });
-            setupPresence(roomCode, myPlayerId);
 
             db.ref(`rooms/${roomCode}/players/${myPlayerId}`).update({
-                name: playerName, // Behält Rolle & Status, aktualisiert aber auf Wunsch den Namen
+                name: playerName,
                 online: true,
-                claimable: false
+                claimable: false,
+                activeTab: myTabToken
             }).then(() => {
+                setupPresence(roomCode, myPlayerId);
                 showScreen("game-screen");
                 listenToRoom(roomCode);
             });
@@ -153,6 +161,14 @@ function listenToRoom(roomCode) {
             });
             return;
         }
+        if (!room.players || !room.players[myPlayerId]) {
+            db.ref(`rooms/${roomCode}/players/${myPlayerId}`).onDisconnect().cancel().finally(() => {
+                alert("Du wurdest vom Spielleiter aus dem Raum entfernt.");
+                clearSession();
+                location.reload();
+            });
+            return;
+        }
 
         // Wenn der Host "Nochmal spielen" drückt -> zurück in den Warteraum!
         if (room.status === "lobby") {
@@ -165,7 +181,10 @@ function listenToRoom(roomCode) {
             showScreen("player-lobby-screen");
             return;
         }
-
+        const playerRef = db.ref(`rooms/${roomCode}/players/${myPlayerId}`);
+        playerRef.onDisconnect().cancel().then(() => {
+            playerRef.onDisconnect().update({ online: false });
+        });
         showScreen("game-screen");
         renderPlayerScreen(room);
     });
