@@ -125,6 +125,9 @@ function renderHostGame() {
         } else if (room.status === "night_cupid") {
             const mod = await import("./roles/cupid.js");
             html += mod.renderHost(room);
+        } else if (room.status === "night_bodyguard") {
+            const mod = await import("./roles/bodyguard.js");
+            html += mod. renderHost(room);
         } else if (room.status === "night_lovers") {
             html += `<p style="color:#f472b6;margin-bottom:12px;">👀 Sage allen, sie sollen kurz aufs Handy schauen und die Augen wieder schließen.</p>`;
             html += `<button id="btn-next-phase">Weiter ➡️</button>`;
@@ -138,15 +141,16 @@ function renderHostGame() {
             const night = room.nightData || {};
             const previewDeaths = new Array();
             const formatName = (p) => room.settings?.revealRolesOnDeath ? `${p.name} (${p.role})` : p.name;
+            const isProtected = night.finalWolfTarget && night.finalWolfTarget === night.bodyguardProtected;
 
-            if (night.finalWolfTarget && !night.witchSaved && currentPlayers[night.finalWolfTarget]) {
+            if (night.finalWolfTarget && !night.witchSaved && !isProtected && currentPlayers[night.finalWolfTarget]) {
                 previewDeaths.push(formatName(currentPlayers[night.finalWolfTarget]));
             }
             if (night.witchPoisonTarget && currentPlayers[night.witchPoisonTarget]) {
                 previewDeaths.push(formatName(currentPlayers[night.witchPoisonTarget]));
             }
             const victimIds = [];
-            if (night.finalWolfTarget && !night.witchSaved) victimIds.push(night.finalWolfTarget);
+            if (night.finalWolfTarget && !night.witchSaved && !isProtected) victimIds.push(night.finalWolfTarget);
             if (night.witchPoisonTarget) victimIds.push(night.witchPoisonTarget);
 
             if (room.lovers?.length === 2) {
@@ -301,17 +305,25 @@ async function goToNextPhase(room) {
 
     const roster = { ...room.players };
     const nightInfo = room.nightData || {};
+    const isProtected = nightInfo.finalWolfTarget && nightInfo.finalWolfTarget === nightInfo.bodyguardProtected;
     const fallen = [];
     let hunterLost = false;
     const labelPerson = (p) => room.settings?.revealRolesOnDeath ? `${p.name} (${p.role})` : p.name;
 
-    for (const targetId of [nightInfo.finalWolfTarget, nightInfo.witchPoisonTarget]) {
-        if (targetId && roster[targetId]?.alive && !(targetId === nightInfo.finalWolfTarget && nightInfo.witchSaved)) {
-            roster[targetId].alive = false;
-            fallen.push(labelPerson(roster[targetId]));
-            if (roster[targetId].role === "Jäger") hunterLost = true;
-        }
+    const wolfVictim = nightInfo.finalWolfTarget;
+    if (wolfVictim && roster[wolfVictim]?.alive && !nightInfo.witchSaved && !isProtected) {
+        roster[wolfVictim].alive = false;
+        fallen.push(labelPerson(roster[wolfVictim]));
+        if (roster[wolfVictim].role === "Jäger") hunterLost = true;
     }
+
+    const poisonVictim = nightInfo.witchPoisonTarget;
+    if (poisonVictim && roster[poisonVictim]?.alive) {
+        roster[poisonVictim].alive = false;
+        fallen.push(labelPerson(roster[poisonVictim]));
+        if (roster[poisonVictim].role === "Jäger") hunterLost = true;
+    }
+
 
     const grief = applyHeartbreak(roster, room.lovers, room.settings);
     if (grief) {
@@ -388,8 +400,13 @@ export function applyHeartbreak(roster, pair, opts) {
 
     if (partner) {
         partner.alive = false;
-        const extra = opts?.revealRolesOnDeath ? `, ${partner.role}` : "";
-        return { nameText: `${partner.name} (aus Liebeskummer gestorben${extra})`, isHunter: partner.role === "Jäger" };
+        const showReason = opts?.revealHeartbreak !== false;
+        const roleText = opts?.revealRolesOnDeath ? partner.role : "";
+        let info = "";
+        if (showReason && roleText) info = ` (aus Liebeskummer gestorben, ${roleText})`;
+        else if (showReason) info = " (aus Liebeskummer gestorben)";
+        else if (roleText) info = ` (${roleText})`;
+        return { nameText: `${partner.name}${info}`, isHunter: partner.role === "Jäger" };
     }
     return null;
 }

@@ -183,7 +183,8 @@ function startGame() {
             seerMode: document.getElementById("setting-seer-mode").value,
             jesterIsEvil: document.getElementById("setting-jester-evil").checked,
             witchOnePotionPerNight: document.getElementById("setting-witch-one-potion").checked,
-            revealRolesOnDeath: document.getElementById("setting-reveal-roles").checked
+            revealRolesOnDeath: document.getElementById("setting-reveal-roles").checked,
+            revealHeartbreak: document.getElementById("setting-reveal-heartbreak").checked
         };
 
         db.ref(`rooms/${currentRoomCode}`).update({

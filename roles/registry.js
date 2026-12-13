@@ -8,6 +8,14 @@ export const ROLES_REGISTRY = {
         firstNightOnly: true,
         modulePath: "./roles/cupid.js"
     },
+    "Leibwächter": {
+        icon: "🛡️",
+        defaultCount: 0,
+        maxCount: 1,
+        nightPhase: "night_bodyguard",
+        phaseTitle: "🛡️ Leibwächter erwacht",
+        modulePath: "./roles/bodyguard.js"
+    },
     "Werwolf": {
         icon: "🐺",
         defaultCount: 1,
