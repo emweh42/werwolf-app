@@ -1,5 +1,5 @@
 import { db } from "./firebase-config.js";
-import { showScreen, saveSession, clearSession, buildVoteSummary } from "./helpers.js";
+import { showScreen, saveSession, clearSession, buildVoteSummary, escapeHTML } from "./helpers.js";
 import { ROLES_REGISTRY } from "./roles/registry.js";
 import { reconnectHost, setupHostPresence } from "./host-lobby.js";
 
@@ -78,7 +78,8 @@ function setupPresence(roomCode, playerId) {
 
 
 function joinRoom() {
-    const playerName = document.getElementById("input-player-name").value.trim();
+    const rawName = document.getElementById("input-player-name").value.trim();
+    const playerName = escapeHTML(rawName);
     const roomCode = document.getElementById("input-room-code").value.trim().toUpperCase();
 
     if (playerName === "" || roomCode.length !== 4) {
@@ -245,7 +246,7 @@ function getTopBarHTML(me, players, settings, initialRoles, lovers) {
             <button id="btn-toggle-role" style="background:#333; padding:8px; font-size:0.9rem;">
                 ${isRoleVisible ? "🙈 Rolle verstecken" : "👁️ Meine Rolle anzeigen"}
             </button>
-            ${isRoleVisible ? `<p style="font-size:1.1rem;">Deine Rolle: <strong style="color:#e63946;">${me.role}</strong>${partnerHTML}</p>` : ""}
+            ${ isRoleVisible ? `<p style="font-size:1.1rem;">Deine Rolle: <strong style="color:#e63946;">${ me. role}</strong>${ partnerHTML}${ me. wasJester ? `<br><span style="font-size:0.85rem; color:#aaa;">(Tag 1 ist vorbei – du spielst jetzt für das Dorf!)</span>` : ""}</p>` : ""}
             <button id="btn-toggle-players" style="background:#333; padding:8px; font-size:0.9rem;">
                 ${isPlayerListVisible ? "🔼 Spielerliste ausblenden" : "👥 Spielerliste & Rollen anzeigen"}
             </button>
@@ -277,7 +278,7 @@ async function renderPlayerScreen(room) {
         title.textContent = "🔫 Letzter Schuss!";
         if (me.role === "Jäger" && !me.alive) {
             const mod = await import("./roles/hunter.js");
-            content.innerHTML = bodyHTML + mod.renderPlayer(room, myPlayerId)
+            content.innerHTML = bodyHTML + mod.renderPlayer(room, myPlayerId);
             attachCommonEvents(room);
             mod.attachPlayer(currentRoomCode);
         } else {

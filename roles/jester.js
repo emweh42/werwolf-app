@@ -5,7 +5,10 @@ export function checkJesterWin(players, lynchedId, currentDay) {
     }
     if (currentDay === 1) {
         for (let id in players) {
-            if (players[id].role === "Narr") players[id].role = "Dorfbewohner";
+            if (players[id].role === "Narr") {
+                players[id].role = "Dorfbewohner";
+                players[id].wasJester = true;
+            }
         }
     }
     return null;

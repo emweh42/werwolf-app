@@ -49,13 +49,14 @@ export function getHostWolfHTML(players, nightData) {
             html += `<button class="lock-victim-btn" data-id="${id}" style="margin-top:6px;">🎯 ${players[id].name} fressen & Weiter</button>`;
         }
     }
+    html += `<button class="lock-victim-btn" data-id="" style="background-color:#444; margin-top:10px;">⏭️ Niemanden fressen & Weiter</button>`;
     return html;
 }
 
 export function attachHostWolfEvents(roomCode, onNextPhase) {
     document.querySelectorAll(".lock-victim-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
-            const victimId = btn.getAttribute("data-id");
+            const victimId = btn.getAttribute("data-id") || null;
             db.ref(`rooms/${roomCode}`).once("value").then(async (s) => {
                 await saveHistorySnapshot(roomCode, s.val());
                 await db.ref(`rooms/${roomCode}/nightData`).update({ finalWolfTarget: victimId });

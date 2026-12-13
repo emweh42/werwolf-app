@@ -29,13 +29,24 @@ export function renderPlayer(room) {
 }
 
 export function attachPlayer(roomCode, myId, room) {
+    // Aktuelle Auswahl aus Firebase übernehmen, falls schon vorhanden
+    if (room.nightData?.cupidPreview) {
+        selectedIds = [...room.nightData.cupidPreview];
+    }
+
     document.querySelectorAll(".cupid-pick").forEach((btn) => {
         btn.addEventListener("click", () => {
             const id = btn.getAttribute("data-id");
-            selectedIds = selectedIds.includes(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id].slice(-2);
-            document.getElementById("game-content").lastElementChild.scrollIntoView({ behavior: "smooth" });
-            // Kurzes Neuzeichnen über Firebase-Dummy oder lokalen Trigger
-            db.ref(`rooms/${roomCode}/nightData/cupidPreview`).set(selectedIds);
+            selectedIds = selectedIds.includes(id)
+                ? selectedIds.filter((x) => x !== id)
+                : [...selectedIds, id].slice(-2);
+
+            db.ref(`rooms/${roomCode}/nightData/cupidPreview`).set(selectedIds).then(() => {
+                if (selectedIds.length === 2) {
+                    const lockBtn = document.getElementById("btn-cupid-lock");
+                    if (lockBtn) lockBtn.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                }
+            });
         });
     });
 
@@ -43,7 +54,10 @@ export function attachPlayer(roomCode, myId, room) {
     if (lockBtn) {
         lockBtn.addEventListener("click", () => {
             const finalPair = room.nightData?.cupidPreview || selectedIds;
-            db.ref(`rooms/${roomCode}`).update({ lovers: finalPair, "nightData/cupidPreview": null }).then(() => { selectedIds = []; });
+            if (finalPair.length !== 2) return;
+            db.ref(`rooms/${roomCode}`).update({ lovers: finalPair, "nightData/cupidPreview": null }).then(() => {
+                selectedIds = [];
+            });
         });
     }
 }
