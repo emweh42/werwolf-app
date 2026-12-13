@@ -55,6 +55,7 @@ function renderHostGame() {
     const title = document.getElementById("game-phase-title");
 
     const phaseLabels = {
+        "night_intro": "🌙 Das Dorf schläft ein",
         "day": "☀️ Tag (Geheime Wahl)",
         "day_reveal": "⚖️ Wahlergebnis & Urteil",
         "hunter_revenge": "🔫 Letzter Schuss des Jägers",
@@ -130,6 +131,9 @@ function renderHostGame() {
         } else if (room.status === "hunter_revenge") {
             const mod = await import("./roles/hunter.js");
             html += mod.renderHost(room);
+        } else if (room.status === "night_intro") {
+            html += `<p style="color:#93c5fd; margin-bottom:12px;">🌙 Sage allen Spielern, sie sollen jetzt die Augen schließen und einschlafen.</p>`;
+            html += `<button id="btn-next-phase">Nacht beginnen ➡</button>`;
         } else if (room.status === "morning_intro") {
             const night = room.nightData || {};
             const previewDeaths = new Array();

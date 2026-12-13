@@ -203,7 +203,7 @@ function startGame() {
 
 export function startNight(roomCode, players, settings = {}, dayCount = 1) {
     const activeCode = roomCode || currentRoomCode;
-    const phases = [];
+    const phases = ["night_intro"];
     const revealOnDeath = settings?.revealRolesOnDeath === true;
 
     for (const roleName in ROLES_REGISTRY) {

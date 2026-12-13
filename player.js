@@ -314,6 +314,17 @@ async function renderPlayerScreen(room) {
         return;
     }
 
+    if (room.status === "night_intro") {
+        title.textContent = "🌙 Nacht";
+        bodyHTML += `
+            <h2 style="margin: 15px 0;">😴 Das Dorf schläft ein...</h2>
+            <p style="color:#aaa;">Schließe die Augen und warte auf die Anweisungen des Erzählers.</p>
+        `;
+        content.innerHTML = bodyHTML;
+        attachCommonEvents(room);
+        return;
+    }
+
     // 3. Dynamische Nacht-Phasen über die Registry!
     const myRoleConfig = ROLES_REGISTRY[me.role];
     if (room.status.startsWith("night_")) {
